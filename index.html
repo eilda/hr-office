@@ -6234,7 +6234,7 @@ function ServerCodeDlg({ close }) {
   const code = serverCodeText();
   return html`<${Dlg} title="구글 시트 서버 만들기" size="wide" onClose=${() => close()} dismiss=${true} foot=${html`<button type="button" class="btn" onClick=${() => saveFile('Code.gs', new Blob([code], { type: 'text/plain' }))}><${Ic} n="download" />Code.gs 파일로 저장</button><span class="sp"></span><button type="button" class="btn pri" onClick=${() => copyText(code, '서버 코드를 복사했습니다.')}><${Ic} n="copy" />코드 복사</button>`}>
     <ol class="small" style="margin:0 0 12px 18px;line-height:1.8">
-      <li>내 구글 계정에서 새 구글 시트를 만듭니다 (예: 비품관리 DB).</li>
+      <li>내 구글 계정에서 새 구글 시트를 만듭니다.</li>
       <li>[확장 프로그램 → Apps Script]를 열고, 아래 코드를 <b>전부</b> 붙여 넣습니다.</li>
       <li>맨 위 <code>ACCESS_CODE = '여기에-접속코드'</code>를 내가 정한 접속 코드로 바꾸고 저장합니다. (접속 코드는 아무에게도 보내지 마세요)</li>
       <li>[배포 → 새 배포] → 유형 <b>웹 앱</b> · 실행 계정 <b>나</b> · 액세스 <b>모든 사용자</b> → 배포 → 권한 허용</li>
@@ -8529,16 +8529,16 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
   return html`<${Dlg} title=${editing ? '비품 수정' : '비품 등록'} size="wide full" onClose=${() => close()} foot=${foot}>
     <div class="fsec"><h3>기본 정보</h3><div class="fgrid">
       <${Field} label="구분" req=${true} div=${true}>
-        ${newCat ? html`<div class="inrow"><input class="in" placeholder="새 구분 이름 (예: 커피머신)" value=${f.category} onInput=${e => up({ category: e.target.value })} /><button type="button" class="btn" onClick=${() => { setNewCat(false); if (!catOf(f.category)) up({ category: (cfg().categories[0] || {}).name || '' }); }}>목록에서</button></div>`
+        ${newCat ? html`<div class="inrow"><input class="in" placeholder="새 구분 이름" value=${f.category} onInput=${e => up({ category: e.target.value })} /><button type="button" class="btn" onClick=${() => { setNewCat(false); if (!catOf(f.category)) up({ category: (cfg().categories[0] || {}).name || '' }); }}>목록에서</button></div>`
           : html`<select class="in" value=${f.category} onChange=${e => { if (e.target.value === '__new') { setNewCat(true); up({ category: '' }); } else { const c = catOf(e.target.value); up(Object.assign({ category: e.target.value }, !editing && c ? { kind: c.kind } : {})); } }}>
             ${catList().map(c => html`<option value=${c}>${c}</option>`)}<option value="__new">+ 새 구분 추가…</option></select>`}
       </${Field}>
       <${Field} label="관리 방식" div=${true} hint=${isBulk ? '의자·책상처럼 같은 물건을 수량으로만 관리합니다. QR 라벨은 붙이지 않습니다.' : '하나하나 라벨을 붙여 관리합니다.'}>
         <${Seg} value=${f.kind} onChange=${v => up({ kind: v })} items=${[{ v: 'unit', l: '개별 관리' }, { v: 'bulk', l: '수량형' }]} />
       </${Field}>
-      <${Field} label="제조사">${tx('maker', { list: 'dl-makers', placeholder: '예: Apple, SAMSUNG, LG' })}</${Field}>
-      <${Field} label="모델명" req=${!f.name}>${tx('model', { placeholder: '예: MacBook Pro 14 M3' })}</${Field}>
-      <${Field} label="표시 이름" hint="비워 두면 모델명으로 표시합니다. 예: 14인 회의실 TV">${tx('name', { placeholder: '선택' })}</${Field}>
+      <${Field} label="제조사">${tx('maker', { list: 'dl-makers' })}</${Field}>
+      <${Field} label="모델명" req=${!f.name}>${tx('model', {})}</${Field}>
+      <${Field} label="표시 이름" hint="비워 두면 모델명으로 표시합니다.">${tx('name', { placeholder: '선택' })}</${Field}>
       ${isBulk ? html`<${Field} label="수량"><input class="in num" type="number" min="1" value=${f.qty || 1} onInput=${e => up({ qty: e.target.value })} /></${Field}>` : ''}
     </div></div>
     ${!isBulk ? html`<div class="fsec"><h3>식별 정보 <small>QR 라벨·재물조사·대장에 쓰입니다</small></h3><div class="fgrid">
@@ -8547,7 +8547,7 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
           <${FilePick} cls="btn" accept="image/*" capture="environment" onFile=${readLabel} label="라벨 사진으로 채우기"><${Ic} n="camera" /><span class="hide-m">사진으로 읽기</span></${FilePick}></div>
       </${Field}>
       <${Field} label="ERP 자산코드" div=${true} hint=${dupErp ? '이미 쓰는 코드입니다: ' + titleOf(dupErp) : ''} tone=${dupErp ? 'bad' : ''}>
-        <div class="inrow">${tx('erp', { mono: true, placeholder: f.erpExcluded ? '등록제외' : (cat && cat.prefix ? '예: ' + nextErp(cat.prefix) : '예: NBK099'), disabled: !!f.erpExcluded, autocapitalize: 'characters', spellcheck: false })}
+        <div class="inrow">${tx('erp', { mono: true, placeholder: f.erpExcluded ? '등록제외' : '', disabled: !!f.erpExcluded, autocapitalize: 'characters', spellcheck: false })}
           ${cat && cat.prefix && !f.erpExcluded && n === 1 ? html`<button type="button" class="btn" onClick=${() => up({ erp: nextErp(cat.prefix) })} title="이 구분의 다음 번호">다음 번호</button>` : ''}</div>
         <label class="chk mt8"><input type="checkbox" checked=${!!f.erpExcluded} onChange=${e => up({ erpExcluded: e.target.checked })} />ERP 등록제외 (ERP에 올리지 않는 비품)</label>
       </${Field}>
@@ -8557,7 +8557,7 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
       <${Field} label="같은 모델 수량" hint="여러 대를 한 번에 등록합니다. S/N을 줄마다 하나씩 붙여 넣으면 그 수만큼 만들어집니다.">
         <input class="in num" type="number" min="1" max="200" value=${count} onInput=${e => setCount(Math.max(1, Math.min(200, parseInt(e.target.value, 10) || 1)))} />
       </${Field}>
-      ${(count > 1 || snList.length > 1) ? html`<${Field} label=${'S/N 목록 (' + snList.length + '개 입력됨)'} hint="엑셀에서 S/N 열을 복사해 붙여 넣어도 됩니다."><textarea class="in mono" rows="4" value=${serials} onInput=${e => setSerials(e.target.value)} placeholder=${'줄마다 S/N 하나\n예)\nC02XK1ABJG5H\nC02XK1ABJG5J'}></textarea></${Field}>` : ''}
+      ${(count > 1 || snList.length > 1) ? html`<${Field} label=${'S/N 목록 (' + snList.length + '개 입력됨)'} hint="엑셀에서 S/N 열을 복사해 붙여 넣어도 됩니다."><textarea class="in mono" rows="4" value=${serials} onInput=${e => setSerials(e.target.value)} placeholder=${'줄마다 S/N 하나'}></textarea></${Field}>` : ''}
       ${n > 1 && cat && cat.prefix ? html`<label class="chk full"><input type="checkbox" checked=${autoErp} onChange=${e => setAutoErp(e.target.checked)} disabled=${!!f.erpExcluded} />ERP 자산코드를 차례로 붙이기 (${erpRange})</label>` : ''}
     </div>` : ''}
     </div>` : ''}
@@ -8577,7 +8577,7 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
       <${Field} label="보증 만료일"><input class="in" type="date" value=${f.warrantyEnd || ''} onInput=${e => up({ warrantyEnd: e.target.value })} /></${Field}>
       ${S.canEdit ? html`
         <${Field} label="취득원가 (원)" hint=${fn.cost !== '' && fn.cost != null && !isNaN(Number(fn.cost)) ? won(fn.cost) + (fn.costFormula ? ' · 엑셀 계산식 ' + fn.costFormula : '') : '편집자만 볼 수 있습니다'}><input class="in num" inputmode="numeric" value=${fn.cost == null ? '' : fn.cost} onInput=${e => upFin({ cost: e.target.value.replace(/[^\d]/g, ''), costFormula: '' })} /></${Field}>
-        <${Field} label="문서번호" hint="flex 결재 문서번호 (예: 2026-1768)"><input class="in mono" value=${fn.docNo || ''} onInput=${e => upFin({ docNo: e.target.value })} /></${Field}>
+        <${Field} label="문서번호" hint="flex 결재 문서번호"><input class="in mono" value=${fn.docNo || ''} onInput=${e => upFin({ docNo: e.target.value })} /></${Field}>
         <${Field} label="구입처"><input class="in" value=${fn.vendor || ''} onInput=${e => upFin({ vendor: e.target.value })} /></${Field}>` : ''}
     </div>
     ${rentalish ? html`<div class="fgrid c3 mt12">
@@ -8590,8 +8590,8 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
     </div>
     <div class="fsec"><h3>대장 비고·메모</h3><div class="fgrid">
       <${Field} label="비고 (대장 L열)" hint="이전 사용자, 모델 번호, 확인 날짜 등">${tx('noteL')}</${Field}>
-      <${Field} label="상태·특이사항 (대장 M열)" hint="예: 자판 불량, 느림 — 재고 화면에 표시됩니다">${tx('noteM')}</${Field}>
-      <${Field} label="할 일" hint="예: 매각 일정 잡기"><input class="in" value=${(f.followUp && !f.followUp.done && f.followUp.text) || ''} onInput=${e => up({ followUp: e.target.value ? Object.assign({}, f.followUp && !f.followUp.done ? f.followUp : {}, { text: e.target.value, done: false }) : null })} /></${Field}>
+      <${Field} label="상태·특이사항 (대장 M열)" hint="재고 화면에 표시됩니다">${tx('noteM')}</${Field}>
+      <${Field} label="할 일"><input class="in" value=${(f.followUp && !f.followUp.done && f.followUp.text) || ''} onInput=${e => up({ followUp: e.target.value ? Object.assign({}, f.followUp && !f.followUp.done ? f.followUp : {}, { text: e.target.value, done: false }) : null })} /></${Field}>
       <${Field} label="할 일 기한"><input class="in" type="date" value=${(f.followUp && !f.followUp.done && f.followUp.due) || ''} disabled=${!(f.followUp && f.followUp.text)} onInput=${e => up({ followUp: Object.assign({}, f.followUp || {}, { due: e.target.value }) })} /></${Field}>
       <${Field} label="메모" full=${true}><textarea class="in" rows="3" value=${f.memo || ''} onInput=${e => up({ memo: e.target.value })}></textarea></${Field}>
       <label class="chk full"><input type="checkbox" checked=${!!f.needsCheck} onChange=${e => up({ needsCheck: e.target.checked })} />확인 필요로 표시 (데이터 점검에 모입니다)</label>
@@ -8640,7 +8640,7 @@ function AssignDlg({ ids, preset, close }) {
       <${Field} label="사용부서"><input class="in" list="dl-depts2" value=${o.dept} onInput=${e => up({ dept: e.target.value })} /></${Field}>
       <${Field} label="지급일"><input class="in" type="date" value=${o.date} onInput=${e => up({ date: e.target.value })} /></${Field}>
       <${Field} label="반납 예정일" hint="교육생·단기 대여일 때만"><input class="in" type="date" value=${o.dueDate} onInput=${e => up({ dueDate: e.target.value })} /></${Field}>
-      <${Field} label="메모" full=${true}><input class="in" value=${o.note} onInput=${e => up({ note: e.target.value })} placeholder="예: 신규 입사, 교육생 지급" /></${Field}>
+      <${Field} label="메모" full=${true}><input class="in" value=${o.note} onInput=${e => up({ note: e.target.value })} /></${Field}>
     </div>
     <datalist id="dl-people2">${peopleNames().map(m => html`<option value=${m}></option>`)}</datalist>
     <datalist id="dl-depts2">${deptList().map(m => html`<option value=${m}></option>`)}</datalist>
@@ -8670,7 +8670,7 @@ function ReturnDlg({ ids, reason, close }) {
         ${o.reason === '기타' ? html`<input class="in mt8" value=${o.other} onInput=${e => up({ other: e.target.value })} placeholder="사유" />` : ''}</${Field}>
       <${Field} label="회수일"><input class="in" type="date" value=${o.date} onInput=${e => up({ date: e.target.value })} /></${Field}>
       <${Field} label="보관 위치"><input class="in" list="dl-locs2" value=${o.location} onInput=${e => up({ location: e.target.value })} /></${Field}>
-      ${single ? html`<${Field} label="상태·특이사항 (대장 M열)" full=${true} hint="회수하며 확인한 상태를 적어 두면 재고 화면에 보입니다"><input class="in" value=${o.noteM} onInput=${e => up({ noteM: e.target.value })} placeholder="예: 자판 일부 불량, 배터리 약함" /></${Field}>` : ''}
+      ${single ? html`<${Field} label="상태·특이사항 (대장 M열)" full=${true} hint="회수하며 확인한 상태를 적어 두면 재고 화면에 보입니다"><input class="in" value=${o.noteM} onInput=${e => up({ noteM: e.target.value })} /></${Field}>` : ''}
     </div>
     <datalist id="dl-locs2">${locationsList().map(m => html`<option value=${m}></option>`)}</datalist>
   </${Dlg}>`;
@@ -8701,8 +8701,8 @@ function StatusDlg({ ids, close }) {
     <${ItemMiniList} items=${items} max=${4} />
     <div class="col mt16" style="gap:8px">${opts.map(([k, d]) => html`<label class="lc" style="cursor:pointer;align-items:center"><input type="radio" name="st" class="cb" checked=${st === k} onChange=${() => setSt(k)} /><span class="grow"><span class="tt">${STATUS[k].label}</span><span class="ts">${d}</span></span></label>`)}</div>
     <div class="fgrid mt16">
-      <${Field} label="메모" full=${true}><input class="in" value=${note} onInput=${e => setNote(e.target.value)} placeholder="예: 삼성 서비스센터 접수" /></${Field}>
-      ${st === 'plan' || st === 'repair' ? html`<${Field} label="할 일 (선택)"><input class="in" value=${todo} onInput=${e => setTodo(e.target.value)} placeholder=${st === 'plan' ? '예: 매각 일정 잡기' : '예: 수리 완료 확인'} /></${Field}><${Field} label="기한"><input class="in" type="date" value=${due} onInput=${e => setDue(e.target.value)} /></${Field}>` : ''}
+      <${Field} label="메모" full=${true}><input class="in" value=${note} onInput=${e => setNote(e.target.value)} /></${Field}>
+      ${st === 'plan' || st === 'repair' ? html`<${Field} label="할 일 (선택)"><input class="in" value=${todo} onInput=${e => setTodo(e.target.value)} /></${Field}><${Field} label="기한"><input class="in" type="date" value=${due} onInput=${e => setDue(e.target.value)} /></${Field}>` : ''}
     </div>
     <p class="small muted mt12">매각·폐기·렌탈 반납을 끝냈다면 ‘처분’을 쓰세요.${items.length === 1 ? html` <button type="button" class="linkbtn" onClick=${() => { close(false); openDialog(DisposeDlg, { ids }); }}>처분으로 가기</button>` : ''}</p>
   </${Dlg}>`;
@@ -8726,7 +8726,7 @@ function DisposeDlg({ ids, close }) {
       <${Field} label="처분 방식" div=${true} full=${true}><div class="row">${DISPOSE_TYPES.map(t => html`<button type="button" class=${'btn sm' + (o.type === t ? ' pri' : '')} onClick=${() => up({ type: t })}>${t}</button>`)}</div></${Field}>
       <${Field} label="처분일"><input class="in" type="date" value=${o.date} onInput=${e => up({ date: e.target.value })} /></${Field}>
       ${S.canEdit && items.length === 1 ? html`<${Field} label="처분 금액 (원)" hint="매각 대금 등, 편집자만 보임"><input class="in num" inputmode="numeric" value=${o.amount} onInput=${e => up({ amount: e.target.value.replace(/[^\d]/g, '') })} /></${Field}>` : ''}
-      <${Field} label="메모" full=${true}><input class="in" value=${o.note} onInput=${e => up({ note: e.target.value })} placeholder="예: 중고 업체 일괄 매각, 데이터 삭제 확인" /></${Field}>
+      <${Field} label="메모" full=${true}><input class="in" value=${o.note} onInput=${e => up({ note: e.target.value })} /></${Field}>
     </div>
   </${Dlg}>`;
 }
@@ -8790,7 +8790,7 @@ function FollowUpDlg({ id, close }) {
   };
   return html`<${Dlg} title="할 일" onClose=${() => close(false)} dismiss=${true} foot=${html`${cur ? html`<button type="button" class="btn ghost" onClick=${() => { setText(''); setDue(''); }}>지우기</button>` : ''}<span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" onClick=${save}>저장</button>`}>
     <p class="small muted" style="margin-bottom:12px">${titleOf(a)}${a.erp ? ' · ' + a.erp : ''}${whoOf(a) ? ' · ' + whoOf(a) : ''}</p>
-    <div class="fgrid"><${Field} label="할 일" full=${true}><input class="in" value=${text} onInput=${e => setText(e.target.value)} placeholder="예: 매각 일정 잡기, 배터리 교체 견적 받기" autofocus /></${Field}>
+    <div class="fgrid"><${Field} label="할 일" full=${true}><input class="in" value=${text} onInput=${e => setText(e.target.value)} autofocus /></${Field}>
       <${Field} label="기한"><input class="in" type="date" value=${due} onInput=${e => setDue(e.target.value)} /></${Field}></div>
   </${Dlg}>`;
 }
@@ -9202,7 +9202,7 @@ function SupplyDlg({ id, close }) {
     ${cur ? html`<button type="button" class="btn ghost danger" onClick=${async () => { if (await confirmBox({ title: '품목을 지울까요?', text: cur.name + '을(를) 목록에서 지웁니다.', ok: '지우기', danger: true })) { await saveSupply(id, Object.assign({}, cur, { deleted: true }), '삭제', 0); close(true); } }}>지우기</button>` : ''}
     <span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" onClick=${save}>저장</button>` : ''}>
     <div class="fgrid">
-      <${Field} label="품목" req=${true} full=${true}><input class="in" value=${o.name} onInput=${e => up({ name: e.target.value })} placeholder="예: HDMI 케이블 2m" disabled=${!S.canEdit} /></${Field}>
+      <${Field} label="품목" req=${true} full=${true}><input class="in" value=${o.name} onInput=${e => up({ name: e.target.value })} disabled=${!S.canEdit} /></${Field}>
       <${Field} label="수량"><input class="in num" type="number" min="0" value=${o.qty} onInput=${e => up({ qty: e.target.value })} disabled=${!S.canEdit} /></${Field}>
       <${Field} label="단위"><input class="in" value=${o.unit} onInput=${e => up({ unit: e.target.value })} disabled=${!S.canEdit} /></${Field}>
       <${Field} label="부족 기준" hint="이 수량 이하가 되면 홈에 알림"><input class="in num" type="number" min="0" value=${o.min} onInput=${e => up({ min: e.target.value })} disabled=${!S.canEdit} /></${Field}>
@@ -9619,7 +9619,7 @@ function ScanDlg({ close }) {
       <${ScanBox} />
       <${FilePick} cls=${'btn' + (cam ? '' : ' lg')} accept="image/*" capture="environment" onFile=${onFile} label="사진으로 읽기"><${Ic} n="camera" />${busy ? '읽는 중…' : 'QR·바코드 사진으로 찾기'}</${FilePick}>
       ${msg ? html`<div class=${'banner ' + (msg.tone === 'bad' ? 'bad' : 'warn')}><span>${msg.text}</span></div>` : ''}
-      <form class="inrow" onSubmit=${search}><input class="in mono" value=${q} onInput=${e => setQ(e.target.value)} placeholder="ERP 코드나 S/N 직접 입력 (예: NBK078)" aria-label="코드 입력" autocapitalize="characters" /><button type="submit" class="btn">찾기</button></form>
+      <form class="inrow" onSubmit=${search}><input class="in mono" value=${q} onInput=${e => setQ(e.target.value)} placeholder="ERP 코드나 S/N 직접 입력" aria-label="코드 입력" autocapitalize="characters" /><button type="submit" class="btn">찾기</button></form>
       <p class="small muted">예전 프로그램의 QR 라벨도 사진으로 읽을 수 있습니다. 단, 예전 데이터를 ‘백업·복원 → 이전 프로그램 데이터 가져오기’로 옮긴 비품만 찾아집니다.</p>
     </div>
   </${Dlg}>`;
@@ -9994,7 +9994,7 @@ function schAlerts() {
 }
 function schFields() {
   return [
-    { k: 'title', l: '일정', req: true, full: true, ph: '예: 사무실 임대차 계약 갱신 협의' },
+    { k: 'title', l: '일정', req: true, full: true },
     siteField(),
     { k: 'cat', l: '구분', type: 'sel', opts: SCH_CATS },
     { k: 'duty', l: '담당 업무', type: 'sel', blank: '구분에 따름', opts: () => dutyList().map(x => [x[0], x[1]]), hint: o => { const t = dutyText(schDuty(o)); return t ? '담당: ' + t : '업무 담당자에서 정·부를 정합니다'; } },
@@ -10130,11 +10130,11 @@ function carAlerts() {
 function carFields() {
   const notOwn = o => o.ownership !== 'own';
   return [
-    { k: 'name', l: '차량 이름', req: true, ph: '예: 카니발 (대표 차량)' },
-    { k: 'plate', l: '차량 번호', req: true, ph: '예: 12가 3456' },
+    { k: 'name', l: '차량 이름', req: true },
+    { k: 'plate', l: '차량 번호', req: true },
     siteField(),
-    { k: 'model', l: '차종', ph: '예: 기아 카니발 9인승' },
-    { k: 'year', l: '연식', ph: '예: 2024' },
+    { k: 'model', l: '차종' },
+    { k: 'year', l: '연식' },
     { k: 'ownership', l: '소유 형태', type: 'sel', opts: Object.entries(CAR_OWN) },
     { k: 'vendor', l: '렌트·리스사', show: notOwn },
     { k: 'contractEnd', l: '계약 만료일', type: 'date', show: notOwn, hint: '60일 전부터 홈에 알림' },
@@ -10144,7 +10144,7 @@ function carFields() {
     { k: 'inspectionEnd', l: '정기검사 기한', type: 'date', hint: '자동차등록증·검사 안내문 기준' },
     { k: 'manager', l: '관리 담당자', type: 'list', list: gaNames },
     { k: 'odoStart', l: '등록 때 주행거리(km)', type: 'num', hint: '운행·정비 기록이 쌓이면 자동으로 이어집니다' },
-    { k: 'oilEvery', l: '엔진오일 교체 주기(km)', type: 'num', ph: '예: 10000', hint: '500km 남으면 알림. 비우면 알림 안 함' },
+    { k: 'oilEvery', l: '엔진오일 교체 주기(km)', type: 'num', hint: '500km 남으면 알림. 비우면 알림 안 함' },
     { k: 'memo', l: '메모', type: 'area' },
     { k: 'inactive', l: '처분·반납', type: 'check', text: '더 이상 쓰지 않는 차량 (목록 뒤로, 알림 끔)', full: true },
   ];
@@ -10171,7 +10171,7 @@ function openDriveForm(id, preset) {
     { k: 'driver', l: '운전자', type: 'list', list: gaNames, req: true },
     { k: 'dept', l: '부서', type: 'list', list: deptList },
     { k: 'use', l: '사용 구분', type: 'sel', opts: Object.entries(CAR_USE), hint: '운행기록부의 출퇴근용 / 일반 업무용 칸으로 나뉩니다' },
-    { k: 'dest', l: '목적지·업무 내용', ph: '예: 판교 거래처 미팅' },
+    { k: 'dest', l: '목적지·업무 내용' },
     { k: 'odoBefore', l: '주행 전 계기판(km)', type: 'num', hint: '직전 기록에서 자동으로 채웁니다' },
     { k: 'odoAfter', l: '주행 후 계기판(km)', type: 'num', req: true, hint: o => { const d = Number(o.odoAfter) - Number(o.odoBefore); return o.odoAfter !== '' && o.odoBefore !== '' && !isNaN(d) ? (d < 0 ? '주행 후 숫자가 주행 전보다 작습니다' : '주행거리 ' + d.toLocaleString('ko-KR') + 'km') : ''; }, tone: o => Number(o.odoAfter) < Number(o.odoBefore) ? 'bad' : '' },
     { k: 'fuel', l: '주유·충전 금액(원)', type: 'money' },
@@ -10198,7 +10198,7 @@ function openMaintForm(id, preset) {
     { k: 'km', l: '정비 때 주행거리(km)', type: 'num', hint: '엔진오일 교체 주기 계산에 씁니다' },
     { k: 'cost', l: '비용(원)', type: 'money' },
     { k: 'shop', l: '정비소', type: 'list', list: () => uniq(gaLive('vehicle_logs').map(x => x.shop)) },
-    { k: 'desc', l: '내용', full: true, ph: '예: 엔진오일·필터 교환, 앞 타이어 2개 교체' },
+    { k: 'desc', l: '내용', full: true },
     { k: 'nextDate', l: '다음 정비 예정일', type: 'date', hint: '14일 전부터 알림' },
     { k: 'docNo', l: '지출결의 문서번호', ph: 'flex 결재 번호 등' },
     { k: 'receipt', l: '영수증 사진', type: 'photo' },
@@ -10356,10 +10356,10 @@ function sealFields() {
     { k: 'date', l: '일자', type: 'date', req: true },
     { k: 'kind', l: '구분', type: 'sel', opts: SEAL_KINDS },
     siteField(),
-    { k: 'doc', l: '문서명', req: true, full: true, ph: '예: 사무실 임대차 계약서, 위임장' },
-    { k: 'to', l: '제출처', type: 'list', list: () => uniq(gaLive('seals').map(x => x.to)), ph: '예: 강남구청, ○○은행' },
+    { k: 'doc', l: '문서명', req: true, full: true },
+    { k: 'to', l: '제출처', type: 'list', list: () => uniq(gaLive('seals').map(x => x.to)) },
     { k: 'copies', l: '부수', type: 'num', min: 1 },
-    { k: 'purpose', l: '용도', full: true, ph: '예: 법인 계좌 개설' },
+    { k: 'purpose', l: '용도', full: true },
     { k: 'requester', l: '요청자', type: 'list', list: gaNames },
     { k: 'dept', l: '요청 부서', type: 'list', list: deptList },
     { k: 'approver', l: '승인자', type: 'list', list: gaNames, hint: '날인 전 결재·승인한 사람' },
@@ -10807,7 +10807,7 @@ function UsersCard() {
       ${u.active ? html`<button type="button" class="btn sm ghost" onClick=${() => act(u, { active: false }, '코드를 끊었습니다.')}>끊기</button>` : html`<button type="button" class="btn sm ghost" onClick=${() => act(u, { active: true }, '다시 켰습니다.')}>다시 켜기</button>`}
       <button type="button" class="btn sm ghost" onClick=${async () => { if (await confirmBox({ title: '새 코드를 만들까요?', text: u.name + '님의 지금 코드는 바로 못 쓰게 되고, 새 코드가 한 번 보입니다.', ok: '새 코드' })) act(u, { reset: true }, ''); }}>새 코드</button>
       <button type="button" class="btn sm ghost icon" onClick=${() => del(u)} aria-label="지우기"><${Ic} n="trash" /></button></div>`)}</div>` : html`<p class="small muted">아직 만든 담당자 코드가 없습니다. 지금은 관리자 코드로만 들어올 수 있습니다.</p>`}
-    <form class="inrow" onSubmit=${add}><input class="in" value=${name} onInput=${e => setName(e.target.value)} placeholder="담당자 이름 (예: 김별)" aria-label="담당자 이름" maxlength="30" /><button type="submit" class="btn pri" disabled=${busy || !name.trim()}><${Ic} n="key" />코드 만들기</button></form>
+    <form class="inrow" onSubmit=${add}><input class="in" value=${name} onInput=${e => setName(e.target.value)} placeholder="담당자 이름" aria-label="담당자 이름" maxlength="30" /><button type="submit" class="btn pri" disabled=${busy || !name.trim()}><${Ic} n="key" />코드 만들기</button></form>
   </div></div>`;
 }
 function NewCodeDlg({ name, code, close }) {
@@ -10851,7 +10851,7 @@ function AutoCard() {
     <div class="col" style="gap:8px">
       <label class="chk"><input type="checkbox" checked=${f.mailOn} disabled=${!adm} onChange=${e => up({ mailOn: e.target.checked })} /><b>아침 메일 알림</b> <span class="small muted">홈 화면 ‘할 일·알림’과 같은 내용을 메일로</span></label>
       <div class="fgrid c3">
-        <${Field} label="받는 주소" hint="여러 명은 쉼표로"><input class="in" type="email" multiple value=${f.to} disabled=${!adm} onInput=${e => up({ to: e.target.value })} placeholder="name@company.com" /></${Field}>
+        <${Field} label="받는 주소" hint="여러 명은 쉼표로"><input class="in" type="email" multiple value=${f.to} disabled=${!adm} onInput=${e => up({ to: e.target.value })} /></${Field}>
         <${Field} label="보내는 시각" hint="구글 사정으로 ±15분"><select class="in" value=${f.hour} disabled=${!adm} onChange=${e => up({ hour: +e.target.value })}>${Array.from({ length: 24 }, (_, h) => html`<option value=${h}>${h}시</option>`)}</select></${Field}>
         <${Field} label="보내는 날"><select class="in" value=${f.weekdays ? 'w' : 'a'} disabled=${!adm} onChange=${e => up({ weekdays: e.target.value === 'w' })}><option value="w">평일(월~금)</option><option value="a">매일</option></select></${Field}>
       </div>
@@ -11856,7 +11856,7 @@ function SiteProgress({ evs, label }) {
 function SitesCard() {
   const edit = () => openGaForm({
     title: '사업장 목록', size: 'mid', init: { sites: siteList().join('\n') },
-    fields: [{ k: 'sites', l: '사업장', type: 'area', ph: '본사\n부산지점\n1공장', hint: '한 줄에 하나씩 적습니다. 적은 순서대로 보입니다. 이미 자료에 쓰인 이름은 여기서 지워도 목록에 남습니다.' }],
+    fields: [{ k: 'sites', l: '사업장', type: 'area', hint: '한 줄에 하나씩 적습니다. 적은 순서대로 보입니다. 이미 자료에 쓰인 이름은 여기서 지워도 목록에 남습니다.' }],
     onSave: async o => { await saveGaCfg({ sites: parseSites(o.sites) }); toast('사업장 목록을 저장했습니다.'); },
   });
   const xs = siteList();
@@ -11883,7 +11883,7 @@ function heldText(h) { return h.items ? '장비 ' + h.items + '개' : ''; }
 function staffFields(id) {
   return [
     { k: 'name', l: '이름', req: true, type: 'list', list: () => gaNames().filter(n => !staffOf(n).length), hint: o => staffOf(String(o.name || '').trim()).some(x => x.id !== id) ? '같은 이름이 이미 있습니다. 장비는 이름으로 이어지니 ‘홍길동B’처럼 구분해 주세요.' : '' },
-    { k: 'site', l: '사업장', type: 'list', list: siteList, ph: '예: 본사, 부산지점, 1공장' },
+    { k: 'site', l: '사업장', type: 'list', list: siteList },
     { k: 'dept', l: '부서', type: 'list', list: deptList },
     { k: 'title', l: '직책·직급', type: 'list', list: () => uniq(gaLive('employees').map(x => x.title)).sort(byKo) },
     { k: 'status', l: '상태', type: 'sel', opts: Object.entries(STAFF_ST).map(([k, v]) => [k, v.label]), onSet: (v, o) => v === 'left' && !o.leftAt ? { leftAt: todayStr() } : {} },
@@ -11967,7 +11967,7 @@ function StaffPasteDlg({ close }) {
   };
   return html`<${Dlg} title="엑셀에서 붙여넣기" size="mid" onClose=${() => close(false)} foot=${html`<span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" disabled=${busy || !p.rows.length} onClick=${save}>${p.rows.length ? p.rows.length + '명 넣기' : '넣기'}</button>`}>
     <p class="small muted" style="margin-bottom:10px">ERP에서 받은 엑셀을 제목 줄까지 함께 복사해 붙여 넣으세요. <b>이름, 부서, 직책, 입사일, 사업장(근무지·지점)</b>만 가져오고 다른 열은 버립니다. 제목 줄이 없으면 이 순서로 읽습니다.</p>
-    <textarea class="in" rows="8" value=${text} onInput=${e => setText(e.target.value)} placeholder=${'이름\t부서\t직책\t입사일\t사업장\n홍길동\t경영지원팀\t팀장\t2024-03-02\t본사'} aria-label="붙여 넣을 내용"></textarea>
+    <textarea class="in" rows="8" value=${text} onInput=${e => setText(e.target.value)} placeholder=${'이름\t부서\t직책\t입사일\t사업장'} aria-label="붙여 넣을 내용"></textarea>
     ${text.trim() ? html`<div class="mt12 small">
       <p><b>새로 넣을 직원 ${p.rows.length}명</b>${p.skipped.length ? ' · 같은 이름이 있어 건너뜀: ' + p.skipped.slice(0, 5).join(', ') + (p.skipped.length > 5 ? ' 외 ' + (p.skipped.length - 5) + '명' : '') : ''}</p>
       ${p.rows.slice(0, 5).map((r, i) => html`<p key=${i} class="muted">${[r.name, r.site, r.dept, r.title, r.joinedAt].filter(Boolean).join(' · ')}</p>`)}
@@ -12223,7 +12223,7 @@ async function toggleOnoff(r, k, on) {
 function editOnoffItems(kind) {
   const def = kind === 'on' ? ON_ITEMS : OFF_ITEMS, key = kind === 'on' ? 'onItems' : 'offItems';
   return openGaForm({ title: (kind === 'on' ? '입사' : '퇴사') + ' 할 일 고치기', init: { t: (S.gaCfg[key] || def).map(x => x[0] + ', ' + x[1]).join('\n') },
-    fields: [{ k: 't', l: '할 일', type: 'area', full: true, hint: '한 줄에 하나씩, 쉼표 뒤에 ' + (kind === 'on' ? '입사일' : '퇴사일') + '부터 며칠 안에 하는지 적습니다. 예: 급여·퇴직금 정산, 14. 4대보험 신고는 늘 들어갑니다.' }],
+    fields: [{ k: 't', l: '할 일', type: 'area', full: true, hint: '한 줄에 하나씩, 쉼표 뒤에 ' + (kind === 'on' ? '입사일' : '퇴사일') + '부터 며칠 안에 하는지 숫자로 적습니다. 4대보험 신고는 늘 들어갑니다.' }],
     onSave: async o => {
       const rows = o.t.split('\n').map(l => { const m = /^(.*?)(?:,\s*(\d{1,3}))?\s*$/.exec(l.trim()); return [m[1].trim(), Number(m[2]) || 0]; }).filter(x => x[0] && x[0] !== 'ins');
       if (!rows.length) { toast('할 일을 한 가지는 적어 주세요.', 'bad'); return false; }
@@ -12484,7 +12484,7 @@ const HIRE_STAGES = ['지원', '서류 합격', '면접', '최종 합격', '불�
 function openHireForm(id) {
   const cur = id ? S.ga.hires[id] : null;
   return openGaForm({ title: cur ? '채용 고치기' : '채용 등록', init: cur || { title: '', site: newSite(), dept: '', n: 1, openAt: todayStr(), closeAt: '', status: 'open', memo: '' },
-    fields: [{ k: 'title', l: '채용 업무', req: true, ph: '예: 생산관리 경력' }, { k: 'n', l: '뽑을 인원', type: 'num', min: 1 }, siteField(), { k: 'dept', l: '부서', type: 'list', list: deptList }, { k: 'openAt', l: '공고 시작', type: 'date' }, { k: 'closeAt', l: '공고 마감', type: 'date' }, { k: 'status', l: '상태', type: 'sel', opts: Object.entries(HIRE_ST).map(([k, v]) => [k, v[0]]) }, { k: 'memo', l: '메모', full: true, ph: '채용 사이트, 면접 일정 등' }],
+    fields: [{ k: 'title', l: '채용 업무', req: true }, { k: 'n', l: '뽑을 인원', type: 'num', min: 1 }, siteField(), { k: 'dept', l: '부서', type: 'list', list: deptList }, { k: 'openAt', l: '공고 시작', type: 'date' }, { k: 'closeAt', l: '공고 마감', type: 'date' }, { k: 'status', l: '상태', type: 'sel', opts: Object.entries(HIRE_ST).map(([k, v]) => [k, v[0]]) }, { k: 'memo', l: '메모', full: true, ph: '채용 사이트, 면접 일정 등' }],
     onSave: async o => { await gaSave('hires', id || newId(), Object.assign({}, cur || {}, o), cur ? '수정' : '등록'); toast('저장했습니다.'); }, onDelete: cur ? () => gaRemove('hires', id) : null });
 }
 function HireCard({ h }) {
@@ -12516,7 +12516,7 @@ function nextCertNo(y) { const n = gaLive('certs').reduce((m, c) => { const x = 
 function openCertForm(id) {
   const cur = id ? S.ga.certs[id] : null, t = todayStr();
   return openGaForm({ title: cur ? '발급 기록 고치기' : '증명서 발급 등록', init: cur || { no: nextCertNo(t.slice(0, 4)), date: t, kind: '재직증명서', name: '', use: '', to: '', handler: myName() || dutyOf('cert').m || '' },
-    fields: [{ k: 'no', l: '발급 번호', req: true }, { k: 'date', l: '발급일', type: 'date', req: true }, { k: 'kind', l: '종류', type: 'sel', opts: CERT_KINDS }, { k: 'name', l: '직원', type: 'list', req: true, list: () => gaLive('employees').map(e => e.name).sort(byKo) }, { k: 'use', l: '용도', ph: '예: 은행 제출' }, { k: 'to', l: '제출처' }, { k: 'handler', l: '발급한 사람', type: 'list', list: gaNames }],
+    fields: [{ k: 'no', l: '발급 번호', req: true }, { k: 'date', l: '발급일', type: 'date', req: true }, { k: 'kind', l: '종류', type: 'sel', opts: CERT_KINDS }, { k: 'name', l: '직원', type: 'list', req: true, list: () => gaLive('employees').map(e => e.name).sort(byKo) }, { k: 'use', l: '용도' }, { k: 'to', l: '제출처' }, { k: 'handler', l: '발급한 사람', type: 'list', list: gaNames }],
     onSave: async o => {
       if (gaLive('certs').some(c => c.id !== id && c.no === o.no.trim())) { toast('같은 발급 번호가 이미 있습니다.', 'bad'); return false; }
       if (['name', 'use', 'to'].some(k => RRN_RE.test(o[k] || ''))) { toast('주민등록번호는 적을 수 없습니다.', 'bad'); return false; }
@@ -12576,7 +12576,7 @@ function PlanInput({ rows, onChange, disabled }) {
         <option value="0">매월</option>${Array.from({ length: 12 }, (_, k) => html`<option value=${String(k + 1)}>${k + 1}월</option>`)}</select>
       <select class="in" value=${String(r.d)} onChange=${e => set(i, { d: Number(e.target.value) })} disabled=${disabled} aria-label=${(i + 1) + '번째 날짜의 일'}>
         ${Array.from({ length: 31 }, (_, k) => html`<option value=${String(k + 1)}>${k + 1}일</option>`)}<option value="0">말일</option></select>
-      <input class="in" value=${r.t || ''} maxlength="20" onInput=${e => set(i, { t: e.target.value })} placeholder="예: 신고, 1차" disabled=${disabled} aria-label=${(i + 1) + '번째 날짜의 이름'} />
+      <input class="in" value=${r.t || ''} maxlength="20" onInput=${e => set(i, { t: e.target.value })} placeholder="날짜 이름" disabled=${disabled} aria-label=${(i + 1) + '번째 날짜의 이름'} />
       ${rows.length > 1 && !disabled ? html`<button type="button" class="icon-btn" onClick=${() => onChange(rows.filter((_, k) => k !== i))} aria-label=${(i + 1) + '번째 날짜 빼기'}><${Ic} n="x" s="14" /></button>` : html`<span></span>`}
     </div>`)}
     ${disabled ? '' : html`<div class="row"><button type="button" class="btn sm" onClick=${() => onChange([...rows, { m: last.m, d: last.d, t: '' }])}><${Ic} n="plus" />날짜 추가</button>
@@ -12676,7 +12676,7 @@ function SetupDlg({ close }) {
   </div>`;
   if (step === 1) return html`<${Dlg} title="우리 회사 일정 정하기" size="mid pgwin" onClose=${later} foot=${html`<button type="button" class="btn ghost" onClick=${later}>나중에 하기</button><span class="sp"></span><button type="button" class="btn pri" onClick=${() => { setTs(build(a, true)); setStep(2); }}>다음</button>`}>
     <p class="desc" style="margin-bottom:18px">신고·납부와 총무 업무를 회사에 맞게 넣습니다. 답에 맞춰 날짜를 제안하고, 다음 화면에서 하나씩 바꿀 수 있습니다.</p>
-    <div class="fgrid"><${Field} label="사업장" full=${true} hint="본사, 지점, 사무소, 공장을 쉼표로 나눠 적으세요. 한 곳뿐이면 비워 두세요."><input class="in" value=${a.sites} onInput=${e => setA(Object.assign({}, a, { sites: e.target.value }))} placeholder="예: 본사, 부산지점, 1공장" /></${Field}>
+    <div class="fgrid"><${Field} label="사업장" full=${true} hint="본사, 지점, 사무소, 공장을 쉼표로 나눠 적으세요. 한 곳뿐이면 비워 두세요."><input class="in" value=${a.sites} onInput=${e => setA(Object.assign({}, a, { sites: e.target.value }))} /></${Field}>
       ${sites.length > 1 ? html`<${Field} label="신고·납부와 총무 업무" full=${true} hint="따로 하면 날짜와 완료 표시를 사업장마다 관리합니다. 법인세처럼 회사 전체로 한 번 하는 일은 공통으로 둡니다."><select class="in" value=${a.split} onChange=${e => setA(Object.assign({}, a, { split: e.target.value }))}><option value="each">사업장마다 따로 관리</option><option value="one">한꺼번에 관리</option></select></${Field}>` : ''}
       ${SETUP_Q.map(q => html`<${Field} key=${q.k} label=${q.l} hint=${q.hint}><select class="in" value=${a[q.k]} onChange=${e => setA(Object.assign({}, a, { [q.k]: e.target.value }))}>${q.opts.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></${Field}>`)}</div>
   </${Dlg}>`;
