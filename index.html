@@ -6932,8 +6932,16 @@ async function makeServerBackup(reason) {
   const id = newId(10);
   const rec = { at: Date.now(), by: S.me.id || '', reason: reason || '', blob: r.id, size: json.length, count: Object.keys(data.assets).length };
   await dbWrite('priv/bk/items/' + id, rec);
-  pruneBackups(30).catch(() => {});
+  backupKeep().then(pruneBackups).catch(() => {});
   return Object.assign({ id }, rec);
+}
+// 남길 개수는 '자동 작업'의 설정을 따름. 설정을 읽지 못하면 오류로 끝나 아무것도 지우지 않음
+async function backupKeep() {
+  if (!WEB || serverOld()) return 30;
+  const r = await srv({ action: 'auto' });
+  const n = parseInt(r && r.settings && r.settings.backup && r.settings.backup.keep, 10);
+  if (!(n >= 5)) throw new Error('남길 개수를 읽지 못했습니다.');
+  return n;
 }
 async function pruneBackups(keep) {
   const list = await listServerBackups();
