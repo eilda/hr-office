@@ -1893,6 +1893,7 @@ input.in[data-list]:disabled{background-image:none}
 .cb-o.at{background:var(--hover)}
 .cb-o.on{color:var(--accent);font-weight:600}
 .cb-o.on::after{content:"";width:9px;height:5px;margin:-3px 3px 0 0;border:solid var(--accent);border-width:0 0 2px 2px;transform:rotate(-45deg);flex-shrink:0}
+.cb-g{padding:9px 10px 4px;font-size:10.5px;font-weight:600;color:var(--faint)}
 .cb-none{padding:10px;font-size:12px;color:var(--muted)}
 @keyframes cbIn{from{opacity:0;transform:translateY(-8px) scaleY(.92)}to{opacity:1;transform:none}}
 @keyframes cbInUp{from{opacity:0;transform:translateY(8px) scaleY(.92)}to{opacity:1;transform:none}}
@@ -11745,11 +11746,13 @@ function ShortcutsDlg({ close }) {
 
 // ---------- 고르는 입력칸 (사업장·부서·이름 등): 누르면 아래로 펼쳐지는 목록 ----------
 //  · 브라우저 기본 목록 대신 씀. <input data-list="아이디"> + 같은 아이디의 <datalist>(목록 내용)만 두면 어디서나 됨
+//  · 고르기만 하는 선택 상자(select.in)도 같은 목록으로 펼침. 휴대폰 손가락 터치는 기기의 기본 선택창을 씀
 //  · 처음 누르면 전체, 글자를 치면 좁혀짐(초성도 됨). 목록에 없는 값도 그대로 적을 수 있음
 const CB = { el: null, input: null, rows: [], at: -1, typed: false, picking: false, raf: 0, up: null };
 function cbOptions(input) {
+  if (input.tagName === 'SELECT') return [...input.options].filter(o => !o.disabled && !o.hidden).map(o => ({ v: o.value, l: o.text.trim(), g: o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '' }));
   const dl = document.getElementById(input.dataset.list);
-  return dl ? uniq([...dl.querySelectorAll('option')].map(o => o.value).filter(Boolean)) : [];
+  return dl ? uniq([...dl.querySelectorAll('option')].map(o => o.value).filter(Boolean)).map(v => ({ v, l: v })) : [];
 }
 function cbPlace() {
   const el = CB.el, input = CB.input;
@@ -11765,8 +11768,9 @@ function cbPlace() {
   if (CB.up === null) CB.up = below < Math.min(el.scrollHeight, 264) && above > below;
   el.classList.toggle('up', CB.up);
   el.style.maxHeight = Math.max(96, Math.min(264, CB.up ? above : below)) + 'px';
-  const w = Math.max(r.width, 160);
-  el.style.width = w + 'px';
+  let w = Math.max(r.width, input.tagName === 'SELECT' ? 120 : 160);
+  if (input.tagName === 'SELECT') { el.style.minWidth = w + 'px'; el.style.maxWidth = Math.max(w, Math.min(340, innerWidth - 16)) + 'px'; el.style.width = 'max-content'; w = el.offsetWidth; }
+  else el.style.width = w + 'px';
   el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
   if (CB.up) { el.style.top = 'auto'; el.style.bottom = (innerHeight - r.top + 6) + 'px'; }
   else { el.style.bottom = 'auto'; el.style.top = (r.bottom + 6) + 'px'; }
@@ -11780,19 +11784,20 @@ function cbMark(i, scroll) {
   else CB.input.removeAttribute('aria-activedescendant');
 }
 function cbFill(first) {
-  const input = CB.input, el = CB.el, cur = input.value.trim(), q = CB.typed ? cur : '';
+  const input = CB.input, el = CB.el, cur = input.tagName === 'SELECT' ? input.value : input.value.trim(), q = CB.typed ? cur : '';
   const all = cbOptions(input);
-  CB.rows = all.filter(v => !q || (isCho(q) ? choseong(v).includes(q) : v.toLowerCase().includes(q.toLowerCase()))).slice(0, 200);
+  CB.rows = all.filter(({ v }) => !q || (isCho(q) ? choseong(v).includes(q) : v.toLowerCase().includes(q.toLowerCase()))).slice(0, 200);
   el.classList.toggle('first', !!first);
   el.textContent = '';
-  CB.rows.forEach((v, i) => {
+  CB.rows.forEach(({ v, l, g }, i) => {
+    if (g && g !== (CB.rows[i - 1] || {}).g) { const h = document.createElement('div'); h.className = 'cb-g'; h.textContent = g; el.appendChild(h); }
     const o = document.createElement('div');
     o.className = 'cb-o' + (v === cur ? ' on' : '');
     o.id = 'cb-o-' + i;
     o.setAttribute('role', 'option');
     o.setAttribute('aria-selected', v === cur ? 'true' : 'false');
     o.style.setProperty('--i', Math.min(i, 8));
-    const t = document.createElement('span'); t.textContent = v; o.appendChild(t);
+    const t = document.createElement('span'); t.textContent = l; o.appendChild(t);
     el.appendChild(o);
   });
   if (!CB.rows.length) {
@@ -11801,7 +11806,7 @@ function cbFill(first) {
     p.textContent = '목록에 없습니다. 적은 그대로 저장됩니다.';
     el.appendChild(p);
   }
-  cbMark(first ? CB.rows.indexOf(cur) : -1, true);
+  cbMark(first || input.tagName === 'SELECT' ? CB.rows.findIndex(x => x.v === cur) : -1, true);
 }
 function cbOpen(input, typed) {
   if (CB.input === input) { CB.typed = typed; cbFill(false); return; }
@@ -11814,7 +11819,8 @@ function cbOpen(input, typed) {
   el.addEventListener('mousemove', e => { const o = e.target.closest('.cb-o'); if (o && !o.classList.contains('at')) cbMark([...el.querySelectorAll('.cb-o')].indexOf(o)); });
   el.addEventListener('click', e => { const o = e.target.closest('.cb-o'); if (o) cbPick([...el.querySelectorAll('.cb-o')].indexOf(o)); });
   Object.assign(CB, { el, input, typed, up: null });
-  input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-controls', 'cb-pop');
+  if (input.tagName !== 'SELECT') input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-controls', 'cb-pop');
   input.classList.add('cb-open');
   document.body.appendChild(el);
   cbFill(true);
@@ -11830,9 +11836,16 @@ function cbClose() {
   setTimeout(() => el.remove(), 150);
 }
 function cbPick(i) {
-  const v = CB.rows[i], input = CB.input;
-  if (v == null) return;
+  const row = CB.rows[i], input = CB.input;
+  if (!row) return;
+  const v = row.v;
   cbClose();
+  if (input.tagName === 'SELECT') {
+    if (input.value === v) return;
+    CB.picking = true; input.value = v;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    CB.picking = false; return;
+  }
   CB.picking = true;
   input.value = v;
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -11847,10 +11860,27 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => { const input = cbInput(e); if (input && !CB.picking) cbOpen(input, !!input.value.trim()); });
 document.addEventListener('focusout', e => { if (e.target === CB.input) cbClose(); });
+// 선택 상자: 브라우저 목록이 열리기 전에 막고 같은 목록을 펼침
+const cbSelect = e => (e.target && e.target.closest ? e.target.closest('select.in:not([multiple]):not([size])') : null);
+let cbTouch = false;
+document.addEventListener('pointerdown', e => { cbTouch = e.pointerType === 'touch'; }, true);
+document.addEventListener('mousedown', e => {
+  const sel = cbSelect(e);
+  if (!sel || e.button || sel.disabled || cbTouch) return;
+  e.preventDefault();
+  sel.focus({ preventScroll: true });
+  if (CB.input === sel) cbClose(); else cbOpen(sel, false);
+});
+document.addEventListener('change', e => { if (e.target === CB.input && !CB.picking && CB.input.tagName === 'SELECT') cbFill(false); });
 window.addEventListener('keydown', e => {
-  const input = cbInput(e);
+  const sel = cbSelect(e), input = cbInput(e) || (sel && !sel.disabled ? sel : null);
   if (!input || e.isComposing) return;
   const open = CB.input === input;
+  if (sel && (e.key === ' ' || (e.key === 'Enter' && !open))) {
+    e.preventDefault(); e.stopPropagation();
+    if (!open) cbOpen(input, false); else if (CB.at >= 0) cbPick(CB.at);
+    return;
+  }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     if (!open) { cbOpen(input, false); return; }
