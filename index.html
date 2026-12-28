@@ -5730,7 +5730,7 @@ let renderQueued = false;
 function bump() {
   if (renderQueued) return;
   renderQueued = true;
-  const run = () => { renderQueued = false; rerender(); markFilters(); markMotion(); };
+  const run = () => { renderQueued = false; rerender(); setTimeout(() => { markFilters(); markMotion(); }, 0); };
   if (document.hidden) setTimeout(run, 0); else requestAnimationFrame(run);
 }
 function setUi(key, patch) { S.ui = Object.assign({}, S.ui, { [key]: Object.assign({}, S.ui[key], patch) }); bump(); }
