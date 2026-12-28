@@ -10059,6 +10059,78 @@ function openSchForm(id, preset) {
     onDelete: cur ? () => gaRemove('schedules', id) : null,
   });
 }
+// ---------- 사업장별 일정 통합 ----------
+//  · 같은 업무가 사업장마다 따로 있으면 '공통' 일정 하나로 합침. 원래 일정은 지움 표시만 하고 merged에 id를 남겨 되돌릴 수 있음
+//  · 완료 표시는 모든 사업장이 끝낸 날짜만 이어받음 (한 곳이라도 남았으면 안 한 것으로 둠)
+function schMergeGroups() {
+  const by = groupBy(gaLive('schedules'), s => normKey(s.title) + (s.repeat === 'once' ? '|' + s.date : ''));
+  return [...by.entries()].filter(([, xs]) => xs.length > 1 && xs.some(x => x.site)).map(([key, all]) => {
+    const xs = all.slice().sort((a, b) => siteRank(a.site) - siteRank(b.site));
+    const live = xs.some(x => !x.off) ? xs.filter(x => !x.off) : xs;
+    const rules = [...groupBy(live, planKey).values()].sort((a, b) => b.length - a.length);
+    return { key, xs, live, base: rules[0][0], rules, off: xs.every(x => x.off) };
+  }).sort((a, b) => (SCH_CATS.indexOf(a.base.cat) - SCH_CATS.indexOf(b.base.cat)) || byKo(a.base.title, b.base.title));
+}
+function schMerged() { return gaLive('schedules').filter(s => !s.site && Array.isArray(s.merged) && s.merged.some(id => (S.ga.schedules[id] || {}).deleted)).sort((a, b) => byKo(a.title, b.title)); }
+async function mergeSch(g, turnOn) {
+  const first = k => (g.live.find(x => x[k]) || {})[k];
+  const since = x => x.since || (x.createdAt ? ymdOf(new Date(x.createdAt)) : '');
+  const done = {};
+  for (const d of Object.keys(g.live[0].done || {})) if (g.live.every(x => x.done && x.done[d])) done[d] = g.live[0].done[d];
+  const doc = Object.assign({}, g.base, {
+    site: '', done, off: g.off && !turnOn, log: undefined,
+    note: first('note') || '', duty: first('duty') || '', remind: Math.max(...g.live.map(x => Number(x.remind) || 7)),
+    since: g.off ? todayStr() : g.live.map(since).filter(Boolean).sort()[0] || todayStr(),
+    merged: uniq(g.xs.flatMap(x => (Array.isArray(x.merged) && !x.site ? x.merged : [x.id]))),
+  });
+  // 합친 일정을 먼저 저장한 뒤 원래 일정을 지움 (중간에 끊겨도 일정이 사라지지 않게)
+  await gaSave('schedules', newId(), doc, '사업장 ' + g.xs.length + '건 통합');
+  const r = await pool(g.xs, x => gaRemove('schedules', x.id), 20);
+  if (r.failed) throw r.errs[0];
+}
+async function unmergeSch(s) {
+  const olds = s.merged.map(id => S.ga.schedules[id]).filter(x => x && x.deleted);
+  const r = await pool(olds, x => {
+    const on = !!x.off && !s.off;
+    return gaSave('schedules', x.id, Object.assign({}, x, { deleted: undefined, deletedAt: undefined, off: !!s.off, done: Object.assign({}, s.done || {}, x.done || {}) }, on ? { since: todayStr() } : {}), '통합 되돌림');
+  }, 20);
+  if (r.failed) throw r.errs[0];
+  await gaRemove('schedules', s.id);
+}
+function SchMergeDlg({ close }) {
+  const gs = schMergeGroups(), ms = schMerged();
+  const [tab, setTab] = useState(gs.length ? 'merge' : 'undo');
+  const [skip, setSkip] = useState(() => Object.fromEntries(gs.filter(g => g.rules.length > 1).map(g => [g.key, true])));
+  const [back, setBack] = useState({});
+  const [turnOn, setTurnOn] = useState(true);
+  const [busy, setB] = useState(false);
+  const merge = tab === 'merge';
+  const pickG = gs.filter(g => !skip[g.key]), pickM = ms.filter(m => back[m.id]);
+  const n = merge ? pickG.length : pickM.length, offN = pickG.filter(g => g.off).length;
+  const run = async () => {
+    const jobs = merge ? pickG : pickM, label = merge ? '일정 통합하는 중' : '사업장별로 되돌리는 중';
+    setB(true); setBusy(label, 0, jobs.length);
+    const r = await pool(jobs, x => (merge ? mergeSch(x, turnOn) : unmergeSch(x)), 20, (d, t) => setBusy(label, d, t));
+    setBusy(null); setB(false);
+    if (r.failed) { toast(r.failed + '건을 끝내지 못했습니다. 다시 누르면 남은 것만 처리합니다. ' + errText(r.errs[0]), 'bad'); return; }
+    toast(merge ? n + '가지 업무를 하나로 통합했습니다.' : n + '가지 업무를 사업장별로 되돌렸습니다.');
+    if (merge) setSite('');
+    close(true);
+  };
+  const row = (key, on, set, title, lines) => html`<label key=${key} class="lc" style="align-items:center"><input type="checkbox" class="cb" style="margin:0" checked=${on} onChange=${e => set(e.target.checked)} /><span class="grow"><span class="tt">${title}</span>${lines}</span></label>`;
+  const all = merge ? pickG.length === gs.length : pickM.length === ms.length;
+  const setAll = v => merge ? setSkip(v ? {} : Object.fromEntries(gs.map(g => [g.key, true]))) : setBack(v ? Object.fromEntries(ms.map(m => [m.id, true])) : {});
+  return html`<${Dlg} title="사업장별 일정 통합" size="mid" onClose=${() => close(false)} foot=${html`<span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" disabled=${busy || !n} onClick=${run}>${n ? n + '가지 ' : ''}${merge ? '통합' : '되돌리기'}</button>`}>
+    ${ms.length ? html`<div style="margin-bottom:12px"><${Seg} value=${tab} onChange=${setTab} items=${[{ v: 'merge', l: '통합하기', n: gs.length }, { v: 'undo', l: '되돌리기', n: ms.length }]} /></div>` : ''}
+    <p class="small muted" style="margin-bottom:12px">${merge ? '사업장마다 따로 있는 같은 업무를 ‘공통’ 일정 하나로 합칩니다. 완료 표시도 한 번만 하면 됩니다. 나중에 되돌릴 수 있습니다.' : '통합하기 전의 사업장별 일정으로 되돌립니다.'}</p>
+    ${merge && offN ? html`<div class="banner" style="margin-bottom:12px"><div class="col" style="gap:4px"><label class="chk"><input type="checkbox" checked=${turnOn} onChange=${e => setTurnOn(e.target.checked)} />꺼져 있는 ${offN}가지를 통합하면서 켜기</label><p class="small muted">켜야 일정과 홈 알림에 보입니다. 오늘 이전 날짜는 놓친 일정으로 세지 않습니다.</p></div></div>` : ''}
+    ${(merge ? gs : ms).length ? html`<label class="chk small" style="margin:0 0 10px 14px"><input type="checkbox" class="cb" checked=${all} onChange=${e => setAll(e.target.checked)} />모두 선택</label>` : html`<div class="card"><${Empty}>${merge ? '합칠 일정이 없습니다. 이미 모두 하나로 되어 있습니다.' : '되돌릴 일정이 없습니다.'}</${Empty}></div>`}
+    <div class="lst" style="gap:6px">${merge ? gs.map(g => row(g.key, !skip[g.key], v => setSkip(x => Object.assign({}, x, { [g.key]: !v })), g.base.title, html`
+        <span class="ts">${schRule(g.base)} · ${g.xs.length}건 → 1건${g.off ? ' · 지금 꺼져 있음' : g.live.length < g.xs.length ? ' · 꺼진 ' + (g.xs.length - g.live.length) + '건 포함' : ''}</span>
+        ${g.rules.length > 1 ? html`<span class="ts" style="color:var(--warn)">날짜가 다릅니다: ${g.rules.map(r => schRule(r[0]) + '(' + r.map(x => x.site || '공통').join(', ') + ')').join(' / ')}. 통합하면 ${schRule(g.base)}로 맞춥니다.</span>` : ''}`))
+      : ms.map(m => row(m.id, !!back[m.id], v => setBack(x => Object.assign({}, x, { [m.id]: v })), m.title, html`<span class="ts">${schRule(m)} · ${m.merged.map(id => (S.ga.schedules[id] || {}).site || '공통').sort((a, b) => siteRank(a) - siteRank(b)).join(', ')}</span>`))}</div>
+  </${Dlg}>`;
+}
 function CalView() {
   if (!gaReady('schedules', 'vehicles', 'vehicle_logs', 'letters')) return html`<${Loading} />`;
   const u = S.ui.cal;
@@ -10076,7 +10148,8 @@ function CalView() {
     <div class="page-h"><h1>업무 일정<span class="sub">법정 기한, 회사 일정, 차량·렌탈·공문 기한을 한곳에서 확인</span></h1>
       <div class="row">
         ${S.canEdit ? html`<button type="button" class="btn pri" onClick=${() => openSchForm()}><${Ic} n="plus" />일정 추가</button>
-        <button type="button" class="btn" onClick=${openSetup}><${Ic} n="gear" />업무·날짜 정하기</button>` : ''}
+        <button type="button" class="btn" onClick=${openSetup}><${Ic} n="gear" />업무·날짜 정하기</button>
+        ${schMergeGroups().length || schMerged().length ? html`<button type="button" class="btn" onClick=${() => openDialog(SchMergeDlg, {})}><${Ic} n="layers" />사업장 통합</button>` : ''}` : ''}
         <button type="button" class="btn" onClick=${() => exportCalXlsx(y).catch(e => toast(errText(e), 'bad'))}><${Ic} n="download" /><span class="hide-m">엑셀</span></button>
       </div></div>
     ${!schN ? html`<div class="banner acc" style="margin-bottom:14px"><${Ic} n="info" /><span>아직 일정이 없습니다. <b>업무·날짜 정하기</b>에서 원천세, 부가세, 4대보험, 의무교육 같은 업무를 회사에 맞는 날짜로 넣을 수 있습니다. 차량·렌탈·공문 기한은 따로 넣지 않아도 자동으로 보입니다.</span></div>` : ''}
