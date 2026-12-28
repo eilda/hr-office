@@ -8086,7 +8086,8 @@ function goBack(fallback) {
   else go(fallback || 'items');
 }
 function goItems(patch) { setUi('items', Object.assign({ q: '', cat: '', st: 'active', dept: '', loc: '', own: '', flag: '', limit: 150, sel: [] }, patch || {})); go('items'); }
-function goStock(tab) { S.ui = Object.assign({}, S.ui, { stockTab: tab || 'stock' }); go('stock'); }
+// f: 할 일·알림에서 먼저 보일 것 ('asset' 비품만, '' 비품·인사·총무 모두 — 홈의 '모두 보기')
+function goStock(tab, f = 'asset') { S.ui = Object.assign({}, S.ui, { stockTab: tab || 'stock', alertF: f }); go('stock'); }
 
 // =====================================================================
 // 틀: 왼쪽 메뉴 · 위 막대 · 아래 탭
@@ -8129,9 +8130,10 @@ function CatBars({ rows }) {
 }
 // 할 일·알림 나눠 보기: 전체 / 비품 / 총무 대장
 function alertFilter(list, f) { return !f ? list : f === 'ga' ? list.filter(x => GA_KINDS.includes(x.kind)) : list.filter(x => !GA_KINDS.includes(x.kind)); }
-function AlertSeg({ all, small }) {
+function alertF() { return S.ui.alertF == null ? 'asset' : S.ui.alertF; }
+function AlertSeg({ all }) {
   const ga = all.filter(x => GA_KINDS.includes(x.kind)).length;
-  return html`<div class=${small ? '' : 'mt12'} style=${small ? 'margin-left:10px;margin-right:auto' : 'margin-bottom:12px'}><${Seg} value=${S.ui.alertF || ''} onChange=${v => setUi0('alertF', v)} items=${[{ v: '', l: '전체', n: all.length }, { v: 'asset', l: '비품', n: all.length - ga }, { v: 'ga', l: '인사·총무', n: ga }]} /></div>`;
+  return html`<div class="mt12" style="margin-bottom:12px"><${Seg} value=${alertF()} onChange=${v => setUi0('alertF', v)} items=${[{ v: '', l: '전체', n: all.length }, { v: 'asset', l: '비품', n: all.length - ga }, { v: 'ga', l: '인사·총무', n: ga }]} /></div>`;
 }
 function openAlert(x) { if (x.kind === 'sched' && x.ym) setUi('cal', { y: +x.ym.slice(0, 4), m: +x.ym.slice(5, 7) }); if (x.kind === 'hr') { S.ui.site = ''; const m = /-(on|off|c|p)$/.exec(x.ref || ''); if (x.route === 'onoff' && m) setUi('onoff', { tab: m[1].length > 1 ? m[1] : 'term' }); if (x.route === 'pay') setUi('pay', { ym: x.ref.slice(0, 7) }); } if (x.route) go(x.route); else if (x.kind === 'supply') go('supplies'); else go('asset', x.id); }
 function setUi0(k, v) { S.ui = Object.assign({}, S.ui, { [k]: v }); bump(); }
@@ -8986,14 +8988,14 @@ function StockView() {
   const stock = stockCandidates('').filter(x => here(x.a));
   const repl = memo('repl', [S.assets, S.config], () => activeAssets().filter(isReplaceDue).sort((a, b) => byKo(a.acquiredAt, b.acquiredAt))).filter(here);
   const alertsAll = computeAlerts();
-  const af = S.ui.alertF || '';
+  const af = alertF();
   const alerts = alertFilter(alertsAll, af);
   const PA = pager('todo:' + af, alerts.length);
   const rentals = memo('rent', [S.assets], () => activeAssets().filter(a => a.ownership === 'rental' || a.ownership === 'lease').sort((a, b) => byKo((a.rental || {}).end || '9999', (b.rental || {}).end || '9999'))).filter(here);
   return html`
     <div class="page-h"><h1>재고·교체<span class="sub">지급 가능한 재고, 교체할 장비, 할 일과 계약 만료를 한곳에서</span></h1></div>
     ${tab === 'todo' ? '' : html`<${SiteBar} xs=${activeAssets()} of=${siteOf} />`}
-    <${Seg} value=${tab} onChange=${setTab} items=${[{ v: 'stock', l: '재고', n: stock.length }, { v: 'replace', l: '교체 검토', n: repl.length }, { v: 'todo', l: '할 일·알림', n: alertsAll.length }, { v: 'rental', l: '렌탈·리스', n: rentals.length }]} />
+    <${Seg} value=${tab} onChange=${setTab} items=${[{ v: 'stock', l: '재고', n: stock.length }, { v: 'replace', l: '교체 검토', n: repl.length }, { v: 'todo', l: '할 일·알림', n: alerts.length }, { v: 'rental', l: '렌탈·리스', n: rentals.length }]} />
     <div class="mt16">
       ${tab === 'stock' ? html`<${StockTab} list=${stock} />` : ''}
       ${tab === 'replace' ? html`<${ReplaceTab} list=${repl} />` : ''}
@@ -11466,12 +11468,12 @@ function HomeView() {
   if (!S.loaded.assets) return html`<${Loading} />`;
   const empty = !liveAssets().length;
   const st = computeStats();
-  const alertsAll = computeAlerts();
-  const alerts = alertFilter(alertsAll, S.ui.alertF || '');
+  // 비품 알림만. 급여·원천세·차량·공문 같은 인사·총무 일은 홈과 업무 일정 등 각 화면에서 봄
+  const alerts = alertFilter(computeAlerts(), 'asset');
   const au = activeAudit();
   const li = cfg().lastImport;
   const issN = S.canEdit ? computeIssues().filter(g => g.tone !== 'info').reduce((s, g) => s + g.ids.length, 0) : 0;
-  const todoN = alertsAll.filter(x => x.tone !== 'info').length;
+  const todoN = alerts.filter(x => x.tone !== 'info').length;
   const sorted = alerts.slice().sort((a, b) => (a.due && b.due ? (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) : a.due ? -1 : b.due ? 1 : 0));
   const head = html`<div class="page-h home-h"><h1>비품 현황<span class="sub">비품 ${st.units.toLocaleString('ko-KR')}대 · 사용자 ${st.people}명 · 처리할 일 ${todoN}건${li ? ' · 마지막 엑셀 가져오기 ' + fmtDT(li.at).slice(0, 10) : ''}</span></h1>
     ${S.canEdit ? html`<div class="row"><button type="button" class="btn" onClick=${() => openDialog(ImportStartDlg, {})}><${Ic} n="upload" />엑셀 가져오기</button><button type="button" class="btn" onClick=${() => openDialog(ExportDlg, {})}><${Ic} n="download" />엑셀 내보내기</button></div>` : ''}</div>`;
@@ -11510,7 +11512,6 @@ function HomeView() {
       <div class="hcol">
         <section class="panel rise" style="--i:1">
           <${PanelH} title="확인할 일" meta=${alerts.length + '건'}>
-            ${alertsAll.length ? html`<${AlertSeg} all=${alertsAll} small=${true} />` : ''}
             <button type="button" class="lq" onClick=${() => goStock('todo')}>전체 보기<${Ic} n="arrowUR" s="11" /></button>
           </${PanelH}>
           ${sorted.length ? html`<div class="tasks">${sorted.slice(0, 8).map((x, i) => { const d = x.due ? daysUntil(x.due) : null; return html`<button type="button" key=${i} class=${'task ' + (x.tone || '')} onClick=${() => openAlert(x)}>
@@ -11519,7 +11520,7 @@ function HomeView() {
               ${x.due ? html`<span class="tdue"><b>${dday(d)}</b><span>${dLabel(x.due)}</span></span>` : html`<span class="tdue"><span>기한 없음</span></span>`}
               <span class="tch"><${Ic} n="chevR" s="14" /></span></button>`; })}
             ${sorted.length > 8 ? html`<button type="button" class="task more" onClick=${() => goStock('todo')}><span class="grow">그 밖에 ${sorted.length - 8}건 더 보기</span><span class="tch"><${Ic} n="chevR" s="14" /></span></button>` : ''}</div>`
-          : html`<div class="pad16"><${Empty} title="지금 처리할 일이 없습니다">비품의 할 일·반납·렌탈 만료와 총무 대장(${GA_AHEAD}일 안 업무 일정, 차량 보험·검사, 공문 기한), 인사 업무 기한이 여기에 모입니다.</${Empty}></div>`}
+          : html`<div class="pad16"><${Empty} title="비품에서 처리할 일이 없습니다">비품에 적은 할 일, 반납 예정일, 렌탈·보증 만료, 소모품 부족이 여기에 모입니다.</${Empty}></div>`}
         </section>
         <section class="panel rise" style="--i:2">
           <${PanelH} title="구분별 현황" meta=${st.units + '대'}>
@@ -12052,7 +12053,7 @@ function HubView() {
     <header class="hub-top">
       <p>${d.getMonth() + 1}월 ${d.getDate()}일 ${WD_KO[d.getDay()]}요일</p>
       <div><h1>${all.length ? html`처리할 일 <em>${all.length}건</em>` : '처리할 일이 없습니다'}</h1>
-        ${all.length ? html`<button type="button" class="hub-all" onClick=${() => goStock('todo')}>모두 보기<${Ic} n="chevR" s="14" /></button>` : ''}</div>
+        ${all.length ? html`<button type="button" class="hub-all" onClick=${() => goStock('todo', '')}>모두 보기<${Ic} n="chevR" s="14" /></button>` : ''}</div>
     </header>
     ${top.length ? html`<div class="hub-todo">${top.map((x, i) => html`<button type="button" key=${i} class=${x.tone || ''} onClick=${() => openAlert(x)}>
       <small>${ALERT_LABEL[x.kind] || '알림'}</small><b>${x.title}${x.sub ? html`<i>${x.sub}</i>` : ''}</b>
