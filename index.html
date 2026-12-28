@@ -1873,6 +1873,32 @@ html:has(.dlg.pgwin),html:has(.dlg.pgwin) body{overflow-x:hidden}
 @keyframes pageIn{from{opacity:0;transform:translateY(18px) scale(.985)}}
 @keyframes pageOut{to{opacity:0;transform:translateY(12px) scale(.99)}}
 @media (prefers-reduced-motion:reduce){.dlg.pgwin{animation-duration:1ms!important}}
+/* ---------- 고르는 입력칸(사업장·부서·이름 등)에서 펼쳐지는 목록 ---------- */
+input.in[data-list]{
+  padding-right:32px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238A8A8A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 11px center;background-size:12px;
+}
+input.in[data-list]:disabled{background-image:none}
+.cb-pop{
+  position:fixed;z-index:84;overflow-y:auto;overscroll-behavior:contain;padding:5px;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);
+  transform-origin:top center;animation:cbIn .24s var(--expo);scrollbar-width:thin;
+}
+.cb-pop.up{transform-origin:bottom center;animation-name:cbInUp}
+.cb-pop.out{pointer-events:none;animation:cbOut .14s ease-in forwards}
+.cb-o{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 10px;border-radius:8px;font-size:12.5px;line-height:1.35;cursor:pointer;transition:background-color .12s,color .12s}
+.cb-o span{flex:1;min-width:0;overflow-wrap:anywhere}
+.cb-pop.first .cb-o{animation:menuRowIn .26s var(--expo) backwards;animation-delay:calc(var(--i)*22ms)}
+.cb-o.at{background:var(--hover)}
+.cb-o.on{color:var(--accent);font-weight:600}
+.cb-o.on::after{content:"";width:9px;height:5px;margin:-3px 3px 0 0;border:solid var(--accent);border-width:0 0 2px 2px;transform:rotate(-45deg);flex-shrink:0}
+.cb-none{padding:10px;font-size:12px;color:var(--muted)}
+@keyframes cbIn{from{opacity:0;transform:translateY(-8px) scaleY(.92)}to{opacity:1;transform:none}}
+@keyframes cbInUp{from{opacity:0;transform:translateY(8px) scaleY(.92)}to{opacity:1;transform:none}}
+@keyframes cbOut{to{opacity:0;transform:translateY(-4px) scaleY(.97)}}
+@media (max-width:640px){.cb-o{min-height:42px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){.cb-pop,.cb-pop.out,.cb-pop.first .cb-o{animation-duration:1ms!important;animation-delay:0s!important}}
 </style>
 </head>
 <body>
@@ -8536,7 +8562,7 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
       <${Field} label="관리 방식" div=${true} hint=${isBulk ? '의자·책상처럼 같은 물건을 수량으로만 관리합니다. QR 라벨은 붙이지 않습니다.' : '하나하나 라벨을 붙여 관리합니다.'}>
         <${Seg} value=${f.kind} onChange=${v => up({ kind: v })} items=${[{ v: 'unit', l: '개별 관리' }, { v: 'bulk', l: '수량형' }]} />
       </${Field}>
-      <${Field} label="제조사">${tx('maker', { list: 'dl-makers' })}</${Field}>
+      <${Field} label="제조사">${tx('maker', { autocomplete: 'off', 'data-list': 'dl-makers' })}</${Field}>
       <${Field} label="모델명" req=${!f.name}>${tx('model', {})}</${Field}>
       <${Field} label="표시 이름" hint="비워 두면 모델명으로 표시합니다.">${tx('name', { placeholder: '선택' })}</${Field}>
       ${isBulk ? html`<${Field} label="수량"><input class="in num" type="number" min="1" value=${f.qty || 1} onInput=${e => up({ qty: e.target.value })} /></${Field}>` : ''}
@@ -8563,12 +8589,12 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
     </div>` : ''}
     <div class="fsec"><h3>사용 정보</h3><div class="fgrid c3">
       <${Field} label="상태"><select class="in" value=${f.status} onChange=${e => up({ status: e.target.value })}>${STATUS_KEYS.filter(k => k !== 'disposed' || f.status === 'disposed').map(k => html`<option value=${k}>${STATUS[k].label}</option>`)}</select></${Field}>
-      <${Field} label="사용부서">${tx('dept', { list: 'dl-depts', placeholder: f.status === 'stock' ? '재고는 비워 둠' : '' })}</${Field}>
-      <${Field} label="사용자"><input class="in" list="dl-people" value=${f.user || ''} onInput=${e => setUser(e.target.value)} placeholder=${f.status === 'stock' ? '재고는 비워 둠' : '이름'} /></${Field}>
+      <${Field} label="사용부서">${tx('dept', { autocomplete: 'off', 'data-list': 'dl-depts', placeholder: f.status === 'stock' ? '재고는 비워 둠' : '' })}</${Field}>
+      <${Field} label="사용자"><input class="in" autocomplete="off" data-list="dl-people" value=${f.user || ''} onInput=${e => setUser(e.target.value)} placeholder=${f.status === 'stock' ? '재고는 비워 둠' : '이름'} /></${Field}>
       <${Field} label="지급일"><input class="in" type="date" value=${f.userSince || ''} onInput=${e => up({ userSince: e.target.value })} /></${Field}>
       <${Field} label="반납 예정일" hint="교육생·단기 대여일 때만"><input class="in" type="date" value=${f.dueDate || ''} onInput=${e => up({ dueDate: e.target.value })} /></${Field}>
       ${siteList().length ? html`<${Field} label="사업장" hint=${f.site ? '' : f.user && staffSite(f.user) ? '비워 두면 사용자를 따라 ' + staffSite(f.user) : '비워 두면 사용자의 사업장을 따라갑니다'}><select class="in" value=${f.site || ''} onChange=${e => up({ site: e.target.value })}><option value="">사용자를 따라감</option>${siteList().map(s => html`<option value=${s}>${s}</option>`)}</select></${Field}>` : ''}
-      <${Field} label="위치" hint="보관·설치 장소">${tx('location', { list: 'dl-locs' })}</${Field}>
+      <${Field} label="위치" hint="보관·설치 장소">${tx('location', { autocomplete: 'off', 'data-list': 'dl-locs' })}</${Field}>
     </div></div>
     <div class="fsec"><h3>취득·소유</h3><div class="fgrid c3">
       <${Field} label="소유 형태"><select class="in" value=${f.ownership || 'own'} onChange=${e => up({ ownership: e.target.value })}>${Object.entries(OWN).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select></${Field}>
@@ -8636,8 +8662,8 @@ function AssignDlg({ ids, preset, close }) {
     <${ItemMiniList} items=${items} />
     ${others.length ? html`<div class="banner warn mt12"><span>${others.length}개는 지금 다른 사람(${uniq(others.map(a => a.user)).slice(0, 3).join(', ')})이 쓰고 있습니다. 지급하면 새 사용자로 옮겨집니다.</span></div>` : ''}
     <div class="fgrid mt16">
-      <${Field} label="사용자"><input class="in" list="dl-people2" value=${o.user} onInput=${e => onUser(e.target.value)} placeholder="이름" autofocus /></${Field}>
-      <${Field} label="사용부서"><input class="in" list="dl-depts2" value=${o.dept} onInput=${e => up({ dept: e.target.value })} /></${Field}>
+      <${Field} label="사용자"><input class="in" autocomplete="off" data-list="dl-people2" value=${o.user} onInput=${e => onUser(e.target.value)} placeholder="이름" autofocus /></${Field}>
+      <${Field} label="사용부서"><input class="in" autocomplete="off" data-list="dl-depts2" value=${o.dept} onInput=${e => up({ dept: e.target.value })} /></${Field}>
       <${Field} label="지급일"><input class="in" type="date" value=${o.date} onInput=${e => up({ date: e.target.value })} /></${Field}>
       <${Field} label="반납 예정일" hint="교육생·단기 대여일 때만"><input class="in" type="date" value=${o.dueDate} onInput=${e => up({ dueDate: e.target.value })} /></${Field}>
       <${Field} label="메모" full=${true}><input class="in" value=${o.note} onInput=${e => up({ note: e.target.value })} /></${Field}>
@@ -8669,7 +8695,7 @@ function ReturnDlg({ ids, reason, close }) {
       <${Field} label="사유" div=${true} full=${true}><div class="row">${reasons.map(r => html`<button type="button" class=${'btn sm' + (o.reason === r ? ' pri' : '')} onClick=${() => up({ reason: r })}>${r}</button>`)}</div>
         ${o.reason === '기타' ? html`<input class="in mt8" value=${o.other} onInput=${e => up({ other: e.target.value })} placeholder="사유" />` : ''}</${Field}>
       <${Field} label="회수일"><input class="in" type="date" value=${o.date} onInput=${e => up({ date: e.target.value })} /></${Field}>
-      <${Field} label="보관 위치"><input class="in" list="dl-locs2" value=${o.location} onInput=${e => up({ location: e.target.value })} /></${Field}>
+      <${Field} label="보관 위치"><input class="in" autocomplete="off" data-list="dl-locs2" value=${o.location} onInput=${e => up({ location: e.target.value })} /></${Field}>
       ${single ? html`<${Field} label="상태·특이사항 (대장 M열)" full=${true} hint="회수하며 확인한 상태를 적어 두면 재고 화면에 보입니다"><input class="in" value=${o.noteM} onInput=${e => up({ noteM: e.target.value })} /></${Field}>` : ''}
     </div>
     <datalist id="dl-locs2">${locationsList().map(m => html`<option value=${m}></option>`)}</datalist>
@@ -8764,9 +8790,9 @@ function BulkEditDlg({ ids, close }) {
   return html`<${Dlg} title=${'정보 한꺼번에 바꾸기 · ' + items.length + '개'} size="mid" onClose=${() => close(false)} foot=${html`<button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" disabled=${busy} onClick=${save}>바꾸기</button>`}>
     <p class="small muted" style="margin-bottom:12px">체크한 항목만 선택한 비품 모두에 똑같이 적용됩니다.</p>
     <div class="col" style="gap:8px">
-      ${row('dept', '사용부서', html`<input class="in" list="dl-depts3" value=${v.dept} onInput=${e => { up({ dept: e.target.value }); setOn(x => Object.assign({}, x, { dept: true })); }} />`)}
+      ${row('dept', '사용부서', html`<input class="in" autocomplete="off" data-list="dl-depts3" value=${v.dept} onInput=${e => { up({ dept: e.target.value }); setOn(x => Object.assign({}, x, { dept: true })); }} />`)}
       ${siteList().length ? row('site', '사업장', html`<select class="in" value=${v.site} onChange=${e => { up({ site: e.target.value }); setOn(x => Object.assign({}, x, { site: true })); }}><option value="">사용자를 따라감</option>${siteList().map(s => html`<option value=${s}>${s}</option>`)}</select>`) : ''}
-      ${row('location', '위치', html`<input class="in" list="dl-locs3" value=${v.location} onInput=${e => { up({ location: e.target.value }); setOn(x => Object.assign({}, x, { location: true })); }} />`)}
+      ${row('location', '위치', html`<input class="in" autocomplete="off" data-list="dl-locs3" value=${v.location} onInput=${e => { up({ location: e.target.value }); setOn(x => Object.assign({}, x, { location: true })); }} />`)}
       ${row('category', '구분', html`<select class="in" value=${v.category} onChange=${e => { up({ category: e.target.value }); setOn(x => Object.assign({}, x, { category: true })); }}>${catList().map(c => html`<option value=${c}>${c}</option>`)}</select>`)}
       ${row('ownership', '소유 형태', html`<select class="in" value=${v.ownership} onChange=${e => { up({ ownership: e.target.value }); setOn(x => Object.assign({}, x, { ownership: true })); }}>${Object.entries(OWN).map(([k, t]) => html`<option value=${k}>${t}</option>`)}</select>`)}
       ${row('noteM', '상태·특이사항', html`<input class="in" value=${v.noteM} onInput=${e => { up({ noteM: e.target.value }); setOn(x => Object.assign({}, x, { noteM: true })); }} placeholder="대장 M열" />`)}
@@ -8847,7 +8873,7 @@ function PersonDlg({ name, close }) {
       <button type="button" class=${'btn' + (moving ? ' on-btn' : '')} onClick=${() => setMoving(!moving)}><${Ic} n="swap" />부서 이동</button>
       <button type="button" class="btn pri" onClick=${() => openDialog(PickStockDlg, { forName: name, dept: p ? p.depts[0] : '' })}><${Ic} n="plus" />추가 지급</button>` : ''}>
     ${p ? html`<p class="muted small" style="margin-bottom:12px">${p.depts.join(' · ') || '부서 없음'} · 장비 ${items.length}개</p>` : html`<${Empty}>지금 지급된 장비가 없습니다.</${Empty}>`}
-    ${moving ? html`<div class="card pad inrow fold-reveal" style="margin-bottom:12px"><input class="in grow" list="dl-depts4" value=${dept} onInput=${e => setDept(e.target.value)} placeholder="새 사용부서" /><button type="button" class="btn pri" onClick=${move}>부서 변경</button>
+    ${moving ? html`<div class="card pad inrow fold-reveal" style="margin-bottom:12px"><input class="in grow" autocomplete="off" data-list="dl-depts4" value=${dept} onInput=${e => setDept(e.target.value)} placeholder="새 사용부서" /><button type="button" class="btn pri" onClick=${move}>부서 변경</button>
       <datalist id="dl-depts4">${deptList().map(m => html`<option value=${m}></option>`)}</datalist></div>` : ''}
     <div class="lst">${items.map(a => html`<div key=${a.id} class="lc" style="cursor:default">
       <div class="grow">
@@ -8903,7 +8929,7 @@ function OnboardDlg({ close }) {
   return html`<${Dlg} title="입사자 장비 지급" size="mid full" onClose=${() => close(false)} foot=${html`<span class="small muted" style="flex:1">${picked.length}개 선택</span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" disabled=${busy} onClick=${save}>지급</button>`}>
     <div class="fgrid">
       <${Field} label="이름" req=${true}><input class="in" value=${o.name} onInput=${e => up({ name: e.target.value })} placeholder="입사자 이름" autofocus /></${Field}>
-      <${Field} label="사용부서"><input class="in" list="dl-depts5" value=${o.dept} onInput=${e => up({ dept: e.target.value })} /></${Field}>
+      <${Field} label="사용부서"><input class="in" autocomplete="off" data-list="dl-depts5" value=${o.dept} onInput=${e => up({ dept: e.target.value })} /></${Field}>
       <${Field} label="지급일 (입사일)"><input class="in" type="date" value=${o.date} onInput=${e => up({ date: e.target.value })} /></${Field}>
       <${Field} label="반납 예정일" hint="교육생·인턴처럼 기간이 정해진 경우"><input class="in" type="date" value=${o.dueDate} onInput=${e => up({ dueDate: e.target.value })} /></${Field}>
     </div>
@@ -9824,7 +9850,7 @@ function GaInput({ f, o, up }) {
   if (t === 'list') {
     const items = typeof f.list === 'function' ? f.list() : (f.list || []);
     const dl = 'gdl-' + f.k;
-    return html`<span style="display:contents"><input class="in" list=${dl} value=${v} onInput=${e => set(e.target.value)} placeholder=${f.ph || ''} disabled=${dis} /><datalist id=${dl}>${items.map(x => html`<option value=${x}></option>`)}</datalist></span>`;
+    return html`<span style="display:contents"><input class="in" autocomplete="off" data-list=${dl} value=${v} onInput=${e => set(e.target.value)} placeholder=${f.ph || ''} disabled=${dis} /><datalist id=${dl}>${items.map(x => html`<option value=${x}></option>`)}</datalist></span>`;
   }
   if (t === 'num' || t === 'money') return html`<input class="in num" type="number" inputmode="numeric" min=${f.min != null ? f.min : 0} step=${f.step || 1} value=${v} onInput=${e => set(e.target.value)} placeholder=${f.ph || ''} disabled=${dis} />`;
   return html`<input class="in" type=${t === 'date' ? 'date' : t === 'month' ? 'month' : 'text'} value=${v} onInput=${e => set(e.target.value)} placeholder=${f.ph || ''} disabled=${dis} />`;
@@ -11636,6 +11662,124 @@ function ShortcutsDlg({ close }) {
   </${Dlg}>`;
 }
 
+// ---------- 고르는 입력칸 (사업장·부서·이름 등): 누르면 아래로 펼쳐지는 목록 ----------
+//  · 브라우저 기본 목록 대신 씀. <input data-list="아이디"> + 같은 아이디의 <datalist>(목록 내용)만 두면 어디서나 됨
+//  · 처음 누르면 전체, 글자를 치면 좁혀짐(초성도 됨). 목록에 없는 값도 그대로 적을 수 있음
+const CB = { el: null, input: null, rows: [], at: -1, typed: false, picking: false, raf: 0, up: null };
+function cbOptions(input) {
+  const dl = document.getElementById(input.dataset.list);
+  return dl ? uniq([...dl.querySelectorAll('option')].map(o => o.value).filter(Boolean)) : [];
+}
+function cbPlace() {
+  const el = CB.el, input = CB.input;
+  if (!el || !input) return;
+  if (!input.isConnected || input.closest('.dh.out')) { cbClose(); return; }
+  const r = input.getBoundingClientRect();
+  const vv = window.visualViewport;
+  const top = vv ? vv.offsetTop : 0, bottom = top + (vv ? vv.height : innerHeight);
+  const box = input.closest('.dlg-b');
+  if (box) { const b = box.getBoundingClientRect(); if (r.bottom < b.top || r.top > b.bottom) { cbClose(); return; } }
+  if (r.bottom < top || r.top > bottom) { cbClose(); return; }
+  const below = bottom - r.bottom - 14, above = r.top - top - 14;
+  if (CB.up === null) CB.up = below < Math.min(el.scrollHeight, 264) && above > below;
+  el.classList.toggle('up', CB.up);
+  el.style.maxHeight = Math.max(96, Math.min(264, CB.up ? above : below)) + 'px';
+  const w = Math.max(r.width, 160);
+  el.style.width = w + 'px';
+  el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  if (CB.up) { el.style.top = 'auto'; el.style.bottom = (innerHeight - r.top + 6) + 'px'; }
+  else { el.style.bottom = 'auto'; el.style.top = (r.bottom + 6) + 'px'; }
+  CB.raf = requestAnimationFrame(cbPlace);
+}
+function cbMark(i, scroll) {
+  CB.at = i;
+  [...CB.el.querySelectorAll('.cb-o')].forEach((o, k) => o.classList.toggle('at', k === i));
+  const o = CB.el.querySelectorAll('.cb-o')[i];
+  if (o) { CB.input.setAttribute('aria-activedescendant', o.id); if (scroll) o.scrollIntoView({ block: 'nearest' }); }
+  else CB.input.removeAttribute('aria-activedescendant');
+}
+function cbFill(first) {
+  const input = CB.input, el = CB.el, cur = input.value.trim(), q = CB.typed ? cur : '';
+  const all = cbOptions(input);
+  CB.rows = all.filter(v => !q || (isCho(q) ? choseong(v).includes(q) : v.toLowerCase().includes(q.toLowerCase()))).slice(0, 200);
+  el.classList.toggle('first', !!first);
+  el.textContent = '';
+  CB.rows.forEach((v, i) => {
+    const o = document.createElement('div');
+    o.className = 'cb-o' + (v === cur ? ' on' : '');
+    o.id = 'cb-o-' + i;
+    o.setAttribute('role', 'option');
+    o.setAttribute('aria-selected', v === cur ? 'true' : 'false');
+    o.style.setProperty('--i', Math.min(i, 8));
+    const t = document.createElement('span'); t.textContent = v; o.appendChild(t);
+    el.appendChild(o);
+  });
+  if (!CB.rows.length) {
+    if (!cur) { cbClose(); return; }
+    const p = document.createElement('div'); p.className = 'cb-none';
+    p.textContent = '목록에 없습니다. 적은 그대로 저장됩니다.';
+    el.appendChild(p);
+  }
+  cbMark(first ? CB.rows.indexOf(cur) : -1, true);
+}
+function cbOpen(input, typed) {
+  if (CB.input === input) { CB.typed = typed; cbFill(false); return; }
+  cbClose();
+  if (input.disabled || input.readOnly || !cbOptions(input).length) return;
+  const el = document.createElement('div');
+  el.className = 'cb-pop'; el.id = 'cb-pop'; el.setAttribute('role', 'listbox');
+  // 누르는 동안 입력칸 초점을 잃지 않게
+  el.addEventListener('mousedown', e => e.preventDefault());
+  el.addEventListener('mousemove', e => { const o = e.target.closest('.cb-o'); if (o && !o.classList.contains('at')) cbMark([...el.querySelectorAll('.cb-o')].indexOf(o)); });
+  el.addEventListener('click', e => { const o = e.target.closest('.cb-o'); if (o) cbPick([...el.querySelectorAll('.cb-o')].indexOf(o)); });
+  Object.assign(CB, { el, input, typed, up: null });
+  input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-controls', 'cb-pop');
+  input.classList.add('cb-open');
+  document.body.appendChild(el);
+  cbFill(true);
+  if (CB.el) { cbPlace(); if (CB.at >= 0) cbMark(CB.at, true); }
+}
+function cbClose() {
+  const { el, input } = CB;
+  if (!el) return;
+  cancelAnimationFrame(CB.raf);
+  Object.assign(CB, { el: null, input: null, rows: [], at: -1, typed: false });
+  input.classList.remove('cb-open'); input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); input.removeAttribute('aria-controls');
+  el.removeAttribute('id'); el.classList.add('out');
+  setTimeout(() => el.remove(), 150);
+}
+function cbPick(i) {
+  const v = CB.rows[i], input = CB.input;
+  if (v == null) return;
+  cbClose();
+  CB.picking = true;
+  input.value = v;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  CB.picking = false;
+}
+const cbInput = e => (e.target && e.target.matches && e.target.matches('input[data-list]') ? e.target : null);
+document.addEventListener('click', e => {
+  const input = cbInput(e);
+  if (!input || !e.isTrusted && e.detail === 0) return;
+  if (CB.input === input) { if (e.clientX > input.getBoundingClientRect().right - 32) cbClose(); return; }
+  cbOpen(input, false);
+});
+document.addEventListener('input', e => { const input = cbInput(e); if (input && !CB.picking) cbOpen(input, !!input.value.trim()); });
+document.addEventListener('focusout', e => { if (e.target === CB.input) cbClose(); });
+window.addEventListener('keydown', e => {
+  const input = cbInput(e);
+  if (!input || e.isComposing) return;
+  const open = CB.input === input;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!open) { cbOpen(input, false); return; }
+    const n = CB.rows.length;
+    if (n) cbMark(CB.at < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (CB.at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n, true);
+  } else if (open && e.key === 'Enter') {
+    if (CB.at >= 0) { e.preventDefault(); e.stopPropagation(); cbPick(CB.at); } else cbClose();
+  } else if (open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cbClose(); }
+}, true);
+
 // ---------- 움직임 도우미: 그린 뒤마다 한 번 ----------
 const cuLast = new WeakMap();
 function countUp(el, from, to) {
@@ -12189,8 +12333,8 @@ function DutyDlg({ only, close }) {
     <div class="duty-t"><div class="duty-r h"><span>업무</span><span>정</span><span>부</span></div>
     ${shown.map(r => { const i = rows.indexOf(r); return html`<div key=${r.k} class="duty-r">
       ${r.g === '직접 추가' && !only ? html`<span class="row" style="flex-wrap:nowrap;gap:4px"><input class="in" value=${r.t} onInput=${e => up(i, { t: e.target.value })} placeholder="업무 이름" aria-label="업무 이름" /><button type="button" class="btn sm ghost icon" onClick=${() => up(i, { gone: true })} aria-label=${r.t + ' 지우기'}><${Ic} n="x" /></button></span>` : html`<b>${r.t}</b>`}
-      <input class="in" list="dl-duty" value=${r.m} onInput=${e => up(i, { m: e.target.value })} placeholder="정" aria-label=${r.t + ' 정 담당자'} />
-      <input class="in" list="dl-duty" value=${r.s} onInput=${e => up(i, { s: e.target.value })} placeholder="부" aria-label=${r.t + ' 부 담당자'} /></div>`; })}</div>
+      <input class="in" autocomplete="off" data-list="dl-duty" value=${r.m} onInput=${e => up(i, { m: e.target.value })} placeholder="정" aria-label=${r.t + ' 정 담당자'} />
+      <input class="in" autocomplete="off" data-list="dl-duty" value=${r.s} onInput=${e => up(i, { s: e.target.value })} placeholder="부" aria-label=${r.t + ' 부 담당자'} /></div>`; })}</div>
     ${only ? '' : html`<button type="button" class="btn sm mt12" onClick=${() => setRows(xs => [...xs, { k: 'x' + newId(6), t: '', g: '직접 추가', m: '', s: '' }])}><${Ic} n="plus" />업무 추가</button>`}
   </${Dlg}>`;
 }
