@@ -1909,6 +1909,13 @@ input.in[data-list]:disabled{background-image:none}
 .cb-o{border-radius:2px}
 .cb-o.at{background:var(--surface-2)}
 .cb-o.on,.cb-o.on.at{background:var(--accent-soft)}
+
+/* 검색칸 지우기(X): 브라우저 기본 파란 X 대신 회색 X 하나만. 프로그램의 X가 있는 칸에서는 기본 X를 숨김 */
+input[type=search]::-webkit-search-cancel-button{
+  -webkit-appearance:none;appearance:none;width:14px;height:14px;margin-left:6px;cursor:pointer;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A8A8A' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E") center/14px no-repeat;
+}
+.search:has(.clear) input[type=search]::-webkit-search-cancel-button{display:none}
 </style>
 </head>
 <body>
@@ -8621,7 +8628,7 @@ function AssetFormDlg({ id, copyFrom, preset, close }) {
       <${Field} label="보증 만료일"><input class="in" type="date" value=${f.warrantyEnd || ''} onInput=${e => up({ warrantyEnd: e.target.value })} /></${Field}>
       ${S.canEdit ? html`
         <${Field} label="취득원가 (원)" hint=${fn.cost !== '' && fn.cost != null && !isNaN(Number(fn.cost)) ? won(fn.cost) + (fn.costFormula ? ' · 엑셀 계산식 ' + fn.costFormula : '') : '편집자만 볼 수 있습니다'}><input class="in num" inputmode="numeric" value=${fn.cost == null ? '' : fn.cost} onInput=${e => upFin({ cost: e.target.value.replace(/[^\d]/g, ''), costFormula: '' })} /></${Field}>
-        <${Field} label="문서번호" hint="flex 결재 문서번호"><input class="in mono" value=${fn.docNo || ''} onInput=${e => upFin({ docNo: e.target.value })} /></${Field}>
+        <${Field} label="문서번호"><input class="in mono" value=${fn.docNo || ''} onInput=${e => upFin({ docNo: e.target.value })} /></${Field}>
         <${Field} label="구입처"><input class="in" value=${fn.vendor || ''} onInput=${e => upFin({ vendor: e.target.value })} /></${Field}>` : ''}
     </div>
     ${rentalish ? html`<div class="fgrid c3 mt12">
@@ -10320,7 +10327,7 @@ function openMaintForm(id, preset) {
     { k: 'shop', l: '정비소', type: 'list', list: () => uniq(gaLive('vehicle_logs').map(x => x.shop)) },
     { k: 'desc', l: '내용', full: true },
     { k: 'nextDate', l: '다음 정비 예정일', type: 'date', hint: '14일 전부터 알림' },
-    { k: 'docNo', l: '지출결의 문서번호', ph: 'flex 결재 번호 등' },
+    { k: 'docNo', l: '지출결의 문서번호' },
     { k: 'receipt', l: '영수증 사진', type: 'photo' },
   ];
   return openGaForm({
