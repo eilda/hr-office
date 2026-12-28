@@ -9864,7 +9864,10 @@ function GaFormDlg({ title, fields, init, onSave, onDelete, deleteText, note, si
   };
   const del = async () => {
     if (!(await confirmBox({ title: '지울까요?', text: deleteText || '이 기록을 지웁니다. (서버 백업에는 남아 있습니다)', ok: '지우기', danger: true }))) return;
-    try { await onDelete(); close(true); } catch (e) { toast(errText(e), 'bad'); }
+    // 목록에서는 바로 빠지므로 창도 바로 닫음 (구글 시트 저장을 기다리지 않음). 저장에 실패하면 gaSave가 목록에 되돌려 놓음
+    const p = onDelete();
+    close(true);
+    try { await p; toast('지웠습니다.'); } catch (e) { toast('지우지 못해 되돌렸습니다. ' + errText(e), 'bad'); }
   };
   return html`<${Dlg} title=${title} size=${(size || 'mid') + ' pgwin'} onClose=${() => close(false)} foot=${S.canEdit ? html`
       ${onDelete ? html`<button type="button" class="btn ghost danger" onClick=${del}>지우기</button>` : ''}
