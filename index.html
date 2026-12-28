@@ -11977,7 +11977,7 @@ function pickSite(xs, of) {
 }
 function setSite(v) {
   lsSet('hr_site', v);
-  S.ui = Object.assign({}, S.ui, { site: v, cars: Object.assign({}, S.ui.cars, { vid: '' }), items: Object.assign({}, S.ui.items, { sel: [] }) });
+  S.ui = Object.assign({}, S.ui, { site: v, cars: Object.assign({}, S.ui.cars, { vid: '' }), items: Object.assign({}, S.ui.items, { sel: [] }), staff: Object.assign({}, S.ui.staff, { sel: [] }) });
   bump();
 }
 function newSite() { return siteList().includes(S.ui.site) ? S.ui.site : ''; }
@@ -12040,6 +12040,13 @@ function staffFields(id) {
     { k: 'probationEnd', l: '수습 종료일', type: 'date', show: o => o.status !== 'left' },
   ];
 }
+function staffDiff(cur, o) {
+  const t = (k, l) => (cur[k] || '') !== (o[k] || '').trim() ? l + ': ' + (cur[k] || '(빈칸)') + ' → ' + ((o[k] || '').trim() || '(빈칸)') : '';
+  return [t('name', '이름'), t('site', '사업장'), t('dept', '부서'), t('title', '직책'),
+    cur.status !== o.status ? STAFF_ST[o.status].label + (o.leftAt ? ' (' + o.leftAt + ')' : '') : '',
+    t('joinedAt', '입사일'), t('contractEnd', '계약 만료일'), t('probationEnd', '수습 종료일'),
+  ].filter(Boolean).join(', ') || '정보 수정';
+}
 function openStaffForm(id, preset) {
   const cur = id ? S.ga.employees[id] : null;
   return openGaForm({
@@ -12051,13 +12058,7 @@ function openStaffForm(id, preset) {
       if (['name', 'site', 'dept', 'title'].some(k => RRN_RE.test(o[k] || ''))) { toast('주민등록번호로 보이는 숫자가 있습니다. 지우고 저장해 주세요.', 'bad'); return false; }
       if (o.status !== 'left') o.leftAt = '';
       if (o.joinedAt && o.leftAt && o.leftAt < o.joinedAt) { toast('퇴사일이 입사일보다 빠릅니다.', 'bad'); return false; }
-      const what = !cur ? '등록' : [
-        cur.name !== o.name ? '이름: ' + cur.name + ' → ' + o.name : '',
-        (cur.site || '') !== (o.site || '').trim() ? '사업장: ' + (cur.site || '(빈칸)') + ' → ' + (o.site || '(빈칸)') : '',
-        (cur.dept || '') !== (o.dept || '').trim() ? '부서: ' + (cur.dept || '(빈칸)') + ' → ' + (o.dept || '(빈칸)') : '',
-        (cur.title || '') !== (o.title || '').trim() ? '직책: ' + (cur.title || '(빈칸)') + ' → ' + (o.title || '(빈칸)') : '',
-        cur.status !== o.status ? STAFF_ST[o.status].label + (o.leftAt ? ' (' + o.leftAt + ')' : '') : '',
-      ].filter(Boolean).join(', ') || '정보 수정';
+      const what = !cur ? '등록' : staffDiff(cur, o);
       if ((o.dept || '').trim()) await ensureListValues({ depts: [o.dept.trim()] });
       await gaSave('employees', id || newId(), Object.assign({}, cur || {}, o), what);
       const h = o.status === 'left' ? heldText(staffHeld(o.name)) : '';
@@ -12066,6 +12067,62 @@ function openStaffForm(id, preset) {
     onDelete: cur ? () => gaRemove('employees', id) : null,
     deleteText: '명부에서 지웁니다. 퇴사한 직원은 지우지 말고 상태를 ‘퇴사’로 바꾸는 것이 좋습니다. (장비 기록은 그대로 남습니다)',
   });
+}
+
+// ---------- 여러 명 한꺼번에 바꾸기 ----------
+function StaffBulkDlg({ ids, close }) {
+  const people = ids.map(i => S.ga.employees[i]).filter(x => x && !x.deleted).sort(staffSort);
+  const [on, setOn] = useState({});
+  const [v, setV] = useState({ site: '', dept: '', title: '', status: 'on', leftAt: todayStr(), joinedAt: '', contractEnd: '', probationEnd: '' });
+  const [busy, setB] = useState(false);
+  const pick = (k, val) => { setV(x => Object.assign({}, x, { [k]: val })); setOn(x => Object.assign({}, x, { [k]: true })); };
+  const row = (k, label, input) => html`<div class="lc" style="cursor:default;align-items:center"><label class="chk" style="min-width:110px"><input type="checkbox" checked=${!!on[k]} onChange=${() => setOn(x => Object.assign({}, x, { [k]: !x[k] }))} />${label}</label><div class="grow">${input}</div></div>`;
+  const list = (k, items) => html`<span style="display:contents"><input class="in" autocomplete="off" data-list=${'sbl-' + k} value=${v[k]} onInput=${e => pick(k, e.target.value)} aria-label="바꿀 값" /><datalist id=${'sbl-' + k}>${items.map(x => html`<option value=${x}></option>`)}</datalist></span>`;
+  const date = k => html`<input class="in" type="date" value=${v[k]} onInput=${e => pick(k, e.target.value)} aria-label="바꿀 날짜" />`;
+  const LABEL = { site: '사업장', dept: '부서', title: '직책·직급', status: '상태', joinedAt: '입사일', contractEnd: '계약 만료일', probationEnd: '수습 종료일' };
+  const save = async () => {
+    const keys = Object.keys(LABEL).filter(k => on[k]);
+    if (!keys.length) { toast('바꿀 항목을 체크해 주세요.', 'bad'); return; }
+    if (keys.some(k => RRN_RE.test(v[k] || ''))) { toast('주민등록번호로 보이는 숫자가 있습니다. 지우고 저장해 주세요.', 'bad'); return; }
+    if (on.status && v.status === 'left' && !v.leftAt) { toast('퇴사일을 적어 주세요.', 'bad'); return; }
+    const jobs = [], wrong = [];
+    for (const x of people) {
+      const o = Object.assign({}, x);
+      for (const k of keys) o[k] = String(v[k] || '').trim();
+      if (on.status) o.leftAt = v.status === 'left' ? v.leftAt : '';
+      if (o.joinedAt && o.leftAt && o.leftAt < o.joinedAt) wrong.push(x.name);
+      if ([...keys, 'leftAt'].some(k => (x[k] || '') !== (o[k] || ''))) jobs.push([x, o]);
+    }
+    if (wrong.length) { toast('퇴사일이 입사일보다 빠른 직원이 있습니다: ' + wrong.slice(0, 5).join(', ') + (wrong.length > 5 ? ' 외 ' + (wrong.length - 5) + '명' : ''), 'bad'); return; }
+    if (!jobs.length) { toast('이미 모두 같은 값입니다.'); return; }
+    const blank = keys.filter(k => k !== 'status' && !String(v[k] || '').trim());
+    if (blank.length && !(await confirmBox({ title: blank.map(k => LABEL[k]).join(', ') + ' 값을 비울까요?', text: '체크했지만 값이 빈칸입니다. 선택한 직원의 적혀 있던 값이 지워집니다.', ok: '비우기', danger: true }))) return;
+    setB(true);
+    try {
+      if (on.dept && v.dept.trim()) await ensureListValues({ depts: [v.dept.trim()] });
+      setBusy('직원 정보 바꾸는 중', 0, jobs.length);
+      const r = await pool(jobs, ([x, o]) => gaSave('employees', x.id, o, staffDiff(x, o)), 40, (d, t) => setBusy('직원 정보 바꾸는 중', d, t));
+      setBusy(null);
+      if (r.failed) { toast(jobs.length + '명 중 ' + r.failed + '명을 바꾸지 못했습니다. 다시 누르면 남은 사람만 바뀝니다. ' + errText(r.errs[0]), 'bad'); return; }
+      const held = on.status && v.status === 'left' ? jobs.filter(([x]) => heldText(staffHeld(x.name))).length : 0;
+      toast(jobs.length + '명을 바꿨습니다.' + (held ? ' 장비를 회수하지 않은 직원이 ' + held + '명 있습니다.' : ''));
+      close(true);
+    } catch (e) { setBusy(null); toast(errText(e), 'bad'); }
+    finally { setB(false); }
+  };
+  return html`<${Dlg} title=${'한꺼번에 바꾸기 · ' + people.length + '명'} size="mid" onClose=${() => close(false)} foot=${html`<span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" disabled=${busy} onClick=${save}>${people.length}명 바꾸기</button>`}>
+    <p class="small" style="margin-bottom:4px"><b>${people.slice(0, 8).map(x => x.name).join(', ')}</b>${people.length > 8 ? ' 외 ' + (people.length - 8) + '명' : ''}</p>
+    <p class="small muted" style="margin-bottom:12px">체크한 항목만 선택한 직원 모두에게 똑같이 적용됩니다.</p>
+    <div class="col" style="gap:8px">
+      ${row('site', LABEL.site, list('site', siteList()))}
+      ${row('dept', LABEL.dept, list('dept', deptList()))}
+      ${row('title', LABEL.title, list('title', uniq(gaLive('employees').map(x => x.title)).filter(Boolean).sort(byKo)))}
+      ${row('status', LABEL.status, html`<div class="inrow"><select class="in" value=${v.status} onChange=${e => pick('status', e.target.value)} aria-label="상태">${Object.entries(STAFF_ST).map(([k, x]) => html`<option value=${k}>${x.label}</option>`)}</select>${v.status === 'left' ? html`<input class="in" type="date" value=${v.leftAt} onInput=${e => setV(x => Object.assign({}, x, { leftAt: e.target.value }))} aria-label="퇴사일" title="퇴사일" />` : ''}</div>`)}
+      ${row('joinedAt', LABEL.joinedAt, date('joinedAt'))}
+      ${row('contractEnd', LABEL.contractEnd, date('contractEnd'))}
+      ${row('probationEnd', LABEL.probationEnd, date('probationEnd'))}
+    </div>
+  </${Dlg}>`;
 }
 
 // ---------- 엑셀에서 복사해 붙여넣기 ----------
@@ -12150,6 +12207,9 @@ function StaffView() {
   const ym = todayStr().slice(0, 7);
   const q = (u.q || '').trim();
   const list = base.filter(x => (u.st === 'all' || x.status === u.st) && gaSearch(x, q, ['name', 'site', 'dept', 'title'])).sort(staffSort);
+  const sel = new Set((u.sel || []).filter(id => S.ga.employees[id] && !S.ga.employees[id].deleted));
+  const setSel = ids => setUi('staff', { sel: ids });
+  const allSel = list.length > 0 && list.every(x => sel.has(x.id));
   const PG = pager('staff:' + site + '|' + u.st + '|' + q, list.length);
   const err = e => toast(errText(e), 'bad');
   const joined = base.filter(x => ymOf(x.joinedAt) === ym).length, left = base.filter(x => x.status === 'left' && ymOf(x.leftAt) === ym).length;
@@ -12166,9 +12226,13 @@ function StaffView() {
       <${Seg} value=${u.st} onChange=${v => setUi('staff', { st: v })} items=${[...Object.entries(STAFF_ST).map(([k, v]) => ({ v: k, l: v.label, n: n(k) })), { v: 'all', l: '전체', n: base.length }]} />
       <div class="search grow" style="min-width:200px"><${Ic} n="search" /><input class="in" type="search" value=${u.q} onInput=${e => setUi('staff', { q: e.target.value })} placeholder="이름, 사업장, 부서, 직책" aria-label="직원 찾기" /></div>
     </div>
-    ${!list.length ? html`<div class="card"><${Empty}>해당하는 직원이 없습니다.</${Empty}></div>` : html`<${Pager} p=${PG} /><div class="lst">${PG.slice(list).map(x => {
+    ${S.canEdit && sel.size ? html`<div class="selbar"><b>${sel.size}명 선택</b><span class="sp"></span><div class="selbar-acts">
+      <button type="button" class="btn sm" onClick=${() => openDialog(StaffBulkDlg, { ids: [...sel] }).then(ok => ok && setSel([]))}><${Ic} n="edit" />한꺼번에 바꾸기</button>
+      <span class="selbar-sep" aria-hidden="true"></span><button type="button" class="btn sm" onClick=${() => setSel([])}>선택 해제</button></div></div>` : ''}
+    ${!list.length ? html`<div class="card"><${Empty}>해당하는 직원이 없습니다.</${Empty}></div>` : html`${S.canEdit ? html`<div class="row" style="margin:0 0 10px;padding-left:14px"><label class="chk small"><input type="checkbox" class="cb" checked=${allSel} onChange=${() => setSel(allSel ? [...sel].filter(id => !list.some(x => x.id === id)) : uniq([...sel, ...list.map(x => x.id)]))} />모두 선택 (${list.length}명)</label>${sel.size ? '' : html`<span class="small muted">체크하면 사업장·부서·상태를 한꺼번에 바꿀 수 있습니다.</span>`}</div>` : ''}<${Pager} p=${PG} /><div class="lst">${PG.slice(list).map(x => {
       const h = heldText(staffHeld(x.name));
-      return html`<div key=${x.id} class="lc" style="align-items:center">
+      return html`<div key=${x.id} class=${'lc' + (sel.has(x.id) ? ' sel' : '')} style="align-items:center">
+      ${S.canEdit ? html`<input type="checkbox" class="cb" style="margin:0" checked=${sel.has(x.id)} onChange=${() => setSel(sel.has(x.id) ? [...sel].filter(id => id !== x.id) : [...sel, x.id])} aria-label=${x.name + ' 선택'} />` : ''}
       <span class="av" style="flex-shrink:0">${initial(x.name)}</span>
       <button type="button" class="grow linkbtn" style="text-align:left;color:inherit;display:flex;flex-direction:column;gap:3px" onClick=${() => openStaffForm(x.id)}>
         <span class="lc-top"><span class="tt">${x.name} <span class="small muted">${x.title || ''}</span></span><span class=${'pill t-' + STAFF_ST[x.status].tone}>${STAFF_ST[x.status].label}</span></span>
