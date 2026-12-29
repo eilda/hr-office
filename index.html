@@ -5313,11 +5313,7 @@ function computeAlerts() {
         if (d != null && d >= -7 && d <= 30) out.push({ kind: 'warranty', id: a.id, tone: 'info', title: '보증 만료 ' + (d < 0 ? '지남' : '예정'), sub: titleOf(a) + (a.erp ? ' · ' + a.erp : ''), due: a.warrantyEnd, sortKey: a.warrantyEnd });
       }
     }
-    for (const s of Object.values(S.supplies)) {
-      if (s.deleted) continue;
-      if (Number(s.min) > 0 && Number(s.qty) <= Number(s.min)) out.push({ kind: 'supply', sid: s.id, tone: 'warn', title: '소모품 부족 · ' + s.name, sub: '남은 수량 ' + (s.qty || 0) + (s.unit || '개') + ' (기준 ' + s.min + ')', due: '', sortKey: '0000' });
-    }
-    out.push(...schAlerts(), ...carAlerts(), ...letterAlerts(), ...sealAlerts(), ...hrAlerts());
+    out.push(...buyAlerts(), ...schAlerts(), ...carAlerts(), ...letterAlerts(), ...sealAlerts(), ...hrAlerts());
     out.sort((x, y) => byKo(x.sortKey, y.sortKey));
     return out;
   });
@@ -5335,7 +5331,7 @@ function snapshotData() {
     gaCfg: Object.assign({}, S.gaCfg),
   };
 }
-const GA_COLS = ['schedules', 'vehicles', 'vehicle_logs', 'idcards', 'seals', 'letters', 'budgets', 'spends', 'employees', 'onoffs', 'payrolls', 'leaves', 'reviews', 'trainings', 'hires', 'certs'];
+const GA_COLS = ['schedules', 'vehicles', 'vehicle_logs', 'idcards', 'seals', 'letters', 'budgets', 'spends', 'employees', 'onoffs', 'payrolls', 'leaves', 'reviews', 'trainings', 'hires', 'certs', 'buys'];
 function gaLive(col) { return memo('gal_' + col, [S.ga[col]], () => Object.values(S.ga[col]).filter(x => !x.deleted)); }
 function lastDayOf(y, m) { return new Date(y, m, 0).getDate(); }
 function schMonths(s) {
@@ -5433,6 +5429,13 @@ function carAlerts() {
   return out;
 }
 const GA_AHEAD = 30;
+// 비품 구매 — 무엇을 언제까지 살지 직접 적은 것만 (소모품 부족은 소모품 화면에서만 표시)
+function buyAlerts() {
+  return gaLive('buys').filter(b => !b.done).map(b => {
+    const d = daysUntil(b.due);
+    return { kind: 'buy', route: 'todo', ref: b.id, tone: d != null && d < 0 ? 'bad' : d != null && d <= 7 ? 'warn' : 'info', title: '비품 구매 · ' + b.what, sub: [b.qty, b.who ? '담당 ' + b.who : '', b.memo].filter(Boolean).join(' · '), due: b.due || '', sortKey: b.due || '9999' };
+  });
+}
 function sealAlerts() {
   const out = [];
   for (const x of gaLive('seals')) {
@@ -5451,7 +5454,7 @@ function letterAlerts() {
   }
   return out;
 }
-const ALERT_LABEL = { todo: '할 일', loan: '반납', rental: '계약', warranty: '보증', supply: '소모품', sched: '일정', car: '차량', letter: '공문', seal: '인감', hr: '인사' };
+const ALERT_LABEL = { todo: '할 일', loan: '반납', rental: '계약', warranty: '보증', buy: '구매', sched: '일정', car: '차량', letter: '공문', seal: '인감', hr: '인사' };
 // ----- 인사 업무 계산 (화면과 서버 Code.gs가 똑같이 씀 — build-site.ps1이 두 곳이 같은지 확인) -----
 const DUTIES = [
   ['onoff', '입사·퇴사', '인사'], ['ins', '4대보험', '인사'], ['pay', '급여', '인사'], ['leave', '연차', '인사'], ['review', '평가·보상', '인사'],
@@ -5542,7 +5545,6 @@ function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
 function alertLink(x, base) {
   if (!base) return '';
   if (x.route) return base + '#' + x.route;
-  if (x.kind === 'supply') return base + '#supplies';
   return x.id ? base + '#a-' + x.id : base;
 }
 function digestMail(alerts, o) {
@@ -6741,11 +6743,7 @@ function computeAlerts() {
         if (d != null && d >= -7 && d <= 30) out.push({ kind: 'warranty', id: a.id, tone: 'info', title: '보증 만료 ' + (d < 0 ? '지남' : '예정'), sub: titleOf(a) + (a.erp ? ' · ' + a.erp : ''), due: a.warrantyEnd, sortKey: a.warrantyEnd });
       }
     }
-    for (const s of Object.values(S.supplies)) {
-      if (s.deleted) continue;
-      if (Number(s.min) > 0 && Number(s.qty) <= Number(s.min)) out.push({ kind: 'supply', sid: s.id, tone: 'warn', title: '소모품 부족 · ' + s.name, sub: '남은 수량 ' + (s.qty || 0) + (s.unit || '개') + ' (기준 ' + s.min + ')', due: '', sortKey: '0000' });
-    }
-    out.push(...schAlerts(), ...carAlerts(), ...letterAlerts(), ...sealAlerts(), ...hrAlerts());
+    out.push(...buyAlerts(), ...schAlerts(), ...carAlerts(), ...letterAlerts(), ...sealAlerts(), ...hrAlerts());
     out.sort((x, y) => byKo(x.sortKey, y.sortKey));
     return out;
   });
@@ -8053,7 +8051,7 @@ function CopyDlg({ text, close }) {
 // =====================================================================
 // 화면 이동
 // =====================================================================
-const ROUTES = { home: '홈', dash: '비품 현황', items: '비품', people: '직원별', stock: '재고·교체', audit: '재물조사', supplies: '소모품', check: '데이터 점검', manage: '관리' };
+const ROUTES = { home: '홈', todo: '처리할 일', contracts: '계약 관리', dash: '비품 현황', items: '비품', people: '직원별', stock: '재고·교체', audit: '재물조사', supplies: '소모품', check: '데이터 점검', manage: '관리' };
 const scrollMem = {};
 let navInApp = false;
 function parseHash() {
@@ -8086,8 +8084,9 @@ function goBack(fallback) {
   else go(fallback || 'items');
 }
 function goItems(patch) { setUi('items', Object.assign({ q: '', cat: '', st: 'active', dept: '', loc: '', own: '', flag: '', limit: 150, sel: [] }, patch || {})); go('items'); }
-// f: 할 일·알림에서 먼저 보일 것 ('asset' 비품만, '' 비품·인사·총무 모두 — 홈의 '모두 보기')
-function goStock(tab, f = 'asset') { S.ui = Object.assign({}, S.ui, { stockTab: tab || 'stock', alertF: f }); go('stock'); }
+function goStock(tab) { S.ui = Object.assign({}, S.ui, { stockTab: tab || 'stock' }); go('stock'); }
+// f: 처리할 일에서 먼저 보일 것 ('' 전체 · ga 총무 · hr 인사 · asset 비품)
+function goTodo(f) { S.ui = Object.assign({}, S.ui, { todoF: f || '' }); go('todo'); }
 
 // =====================================================================
 // 틀: 왼쪽 메뉴 · 위 막대 · 아래 탭
@@ -8100,7 +8099,7 @@ function navCounts() {
     const al = computeAlerts();
     return { items: activeAssets().length, people: computePeople().length, stock: computeStats().stock, check: S.canEdit ? iss : 0, audit: auTxt, alerts: al.filter(a => a.tone !== 'info').length, supplies: Object.values(S.supplies).filter(s => !s.deleted).length,
       hr: al.filter(a => a.kind === 'hr' && a.tone !== 'info').reduce((m, a) => { m[a.route] = (m[a.route] || 0) + 1; return m; }, {}),
-      cal: al.filter(a => a.kind === 'sched' && a.tone !== 'info').length, cars: gaLive('vehicles').filter(c => !c.inactive).length, staff: gaLive('employees').filter(x => x.status !== 'left').length, letters: gaLive('letters').filter(x => x.status !== 'done').length };
+      cal: al.filter(a => a.kind === 'sched' && a.tone !== 'info').length, cars: gaLive('vehicles').filter(c => !c.inactive).length, contracts: contractRows().length, staff: gaLive('employees').filter(x => x.status !== 'left').length, letters: gaLive('letters').filter(x => x.status !== 'done').length };
   });
 }
 function Who() {
@@ -8128,14 +8127,10 @@ function CatBars({ rows }) {
     </span>
     <span class="small num muted" style="white-space:nowrap">${r.inuse} · <b style="color:var(--ok)">${r.stock}</b>${r.other ? ' · ' + r.other : ''}</span>`)}</div>`;
 }
-// 할 일·알림 나눠 보기: 전체 / 비품 / 총무 대장
-function alertFilter(list, f) { return !f ? list : f === 'ga' ? list.filter(x => GA_KINDS.includes(x.kind)) : list.filter(x => !GA_KINDS.includes(x.kind)); }
-function alertF() { return S.ui.alertF == null ? 'asset' : S.ui.alertF; }
-function AlertSeg({ all }) {
-  const ga = all.filter(x => GA_KINDS.includes(x.kind)).length;
-  return html`<div class="mt12" style="margin-bottom:12px"><${Seg} value=${alertF()} onChange=${v => setUi0('alertF', v)} items=${[{ v: '', l: '전체', n: all.length }, { v: 'asset', l: '비품', n: all.length - ga }, { v: 'ga', l: '인사·총무', n: ga }]} /></div>`;
-}
-function openAlert(x) { if (x.kind === 'sched' && x.ym) setUi('cal', { y: +x.ym.slice(0, 4), m: +x.ym.slice(5, 7) }); if (x.kind === 'hr') { S.ui.site = ''; const m = /-(on|off|c|p)$/.exec(x.ref || ''); if (x.route === 'onoff' && m) setUi('onoff', { tab: m[1].length > 1 ? m[1] : 'term' }); if (x.route === 'pay') setUi('pay', { ym: x.ref.slice(0, 7) }); } if (x.route) go(x.route); else if (x.kind === 'supply') go('supplies'); else go('asset', x.id); }
+// 할 일이 속한 업무: ga 총무 · hr 인사 · asset 비품
+function alertArea(x) { return x.kind === 'hr' ? 'hr' : GA_KINDS.includes(x.kind) ? 'ga' : 'asset'; }
+function alertFilter(list, f) { return f ? list.filter(x => alertArea(x) === f) : list; }
+function openAlert(x) { if (x.kind === 'buy') { openBuyForm(x.ref); return; } if (x.kind === 'sched' && x.ym) setUi('cal', { y: +x.ym.slice(0, 4), m: +x.ym.slice(5, 7) }); if (x.kind === 'hr') { S.ui.site = ''; const m = /-(on|off|c|p)$/.exec(x.ref || ''); if (x.route === 'onoff' && m) setUi('onoff', { tab: m[1].length > 1 ? m[1] : 'term' }); if (x.route === 'pay') setUi('pay', { ym: x.ref.slice(0, 7) }); } if (x.route) go(x.route); else go('asset', x.id); }
 function setUi0(k, v) { S.ui = Object.assign({}, S.ui, { [k]: v }); bump(); }
 function AlertList({ items }) {
   const open = openAlert;
@@ -8873,7 +8868,7 @@ function PeopleView() {
       [...groups.entries()].map(([dept, ps]) => html`<div key=${dept}>
         <div class="sec-h" style="margin-top:18px"><h2>${dept}</h2><span class="small muted">${ps.length}명 · ${ps.reduce((s, p) => s + p.items.length, 0)}개</span></div>
         <div class="pgrid">${ps.map(p => html`<button type="button" key=${p.name} class="pc" onClick=${() => openDialog(PersonDlg, { name: p.name })}>
-          <div class="pc-top"><span class="av">${initial(p.name)}</span><div class="grow"><div class="tt">${p.name}</div><div class="ts">${p.depts.join(' · ')}</div></div>${p.overdue ? html`<span class="tag t-bad">반납 지남</span>` : ''}<span class="small muted num">${p.items.length}개</span></div>
+          <div class="pc-top"><span class="av">${initial(p.name)}</span><div class="grow"><div class="tt">${p.name}</div><div class="ts">${p.depts.join(' · ')}</div></div>${staffGone(p.name) ? html`<span class="tag t-bad">명부에서 지움</span>` : ''}${p.overdue ? html`<span class="tag t-bad">반납 지남</span>` : ''}<span class="small muted num">${p.items.length}개</span></div>
           <div class="items">${p.items.slice(0, 4).map(a => html`<span class="tag t-mute" key=${a.id}>${a.category}${a.erp ? ' ' + a.erp : ''}</span>`)}${p.items.length > 4 ? html`<span class="tag t-mute">+${p.items.length - 4}</span>` : ''}</div>
         </button>`)}</div></div>`)}<${Pager} p=${P} bottom=${true} />`;
 }
@@ -8981,27 +8976,19 @@ function PickStockDlg({ forName, dept, close }) {
 // =====================================================================
 function StockView() {
   if (!S.loaded.assets) return html`<${Loading} />`;
-  const tab = S.ui.stockTab || 'stock';
+  const tab = S.ui.stockTab === 'replace' ? 'replace' : 'stock';
   const setTab = t => { S.ui = Object.assign({}, S.ui, { stockTab: t }); bump(); };
   const site = pickSite(activeAssets(), siteOf);
   const here = a => inSite(siteOf(a), site);
   const stock = stockCandidates('').filter(x => here(x.a));
   const repl = memo('repl', [S.assets, S.config], () => activeAssets().filter(isReplaceDue).sort((a, b) => byKo(a.acquiredAt, b.acquiredAt))).filter(here);
-  const alertsAll = computeAlerts();
-  const af = alertF();
-  const alerts = alertFilter(alertsAll, af);
-  const PA = pager('todo:' + af, alerts.length);
-  const rentals = memo('rent', [S.assets], () => activeAssets().filter(a => a.ownership === 'rental' || a.ownership === 'lease').sort((a, b) => byKo((a.rental || {}).end || '9999', (b.rental || {}).end || '9999'))).filter(here);
   return html`
-    <div class="page-h"><h1>재고·교체<span class="sub">지급 가능한 재고, 교체할 장비, 할 일과 계약 만료를 한곳에서</span></h1></div>
-    ${tab === 'todo' ? '' : html`<${SiteBar} xs=${activeAssets()} of=${siteOf} />`}
-    <${Seg} value=${tab} onChange=${setTab} items=${[{ v: 'stock', l: '재고', n: stock.length }, { v: 'replace', l: '교체 검토', n: repl.length }, { v: 'todo', l: '할 일·알림', n: alerts.length }, { v: 'rental', l: '렌탈·리스', n: rentals.length }]} />
+    <div class="page-h"><h1>재고·교체<span class="sub">지급 가능한 재고와 교체할 장비</span></h1></div>
+    <${SiteBar} xs=${activeAssets()} of=${siteOf} />
+    <${Seg} value=${tab} onChange=${setTab} items=${[{ v: 'stock', l: '재고', n: stock.length }, { v: 'replace', l: '교체 검토', n: repl.length }]} />
     <div class="mt16">
       ${tab === 'stock' ? html`<${StockTab} list=${stock} />` : ''}
       ${tab === 'replace' ? html`<${ReplaceTab} list=${repl} />` : ''}
-      ${tab === 'todo' ? html`<${AlertSeg} all=${alertsAll} />` : ''}
-      ${tab === 'todo' ? (alerts.length ? html`<${Pager} p=${PA} /><${AlertList} items=${PA.slice(alerts)} /><${Pager} p=${PA} bottom=${true} />` : html`<div class="card"><${Empty} title="처리할 일이 없습니다">비품 화면의 ‘할 일’, 반납 예정일, 렌탈 계약 종료일, 보증 만료일, 소모품 부족이 여기에 모입니다.</${Empty}></div>`) : ''}
-      ${tab === 'rental' ? html`<${RentalTab} list=${rentals} />` : ''}
     </div>`;
 }
 function StockTab({ list }) {
@@ -9055,16 +9042,95 @@ function ReplaceTab({ list }) {
     ${S.canEdit && xs.length ? html`<div class="row mt12"><button type="button" class="btn" onClick=${() => openDialog(StatusDlg, { ids: xs.filter(a => a.status !== 'plan').map(a => a.id) })}>보이는 ${xs.filter(a => a.status !== 'plan').length}개 처분 예정으로</button><button type="button" class="btn" onClick=${() => openDialog(BulkEditDlg, { ids: xs.map(a => a.id) })}>할 일 한꺼번에 적기</button></div>` : ''}
     ` : html`<div class="card mt12"><${Empty} title="교체 주기가 지난 장비가 없습니다">취득일이 있어야 계산됩니다.</${Empty}></div>`}`;
 }
-function RentalTab({ list }) {
-  if (!list.length) return html`<div class="card"><${Empty} title="렌탈·리스 품목이 없습니다">복합기·커피머신·TV처럼 빌려 쓰는 품목은 등록할 때 소유 형태를 ‘렌탈’로 고르면 계약 만료를 알려 드립니다.</${Empty}>${S.canEdit ? html`<div class="more"><button type="button" class="btn pri" onClick=${() => openAssetForm('', { preset: { ownership: 'rental', category: '사무기기' } })}><${Ic} n="plus" />렌탈 품목 등록</button></div>` : ''}</div>`;
-  const P = pager('rental', list.length);
-  const sum = list.reduce((s, a) => s + (Number((S.fin[a.id] || {}).rentalFee) || 0), 0);
-  return html`${S.canEdit && sum ? html`<div class="banner acc"><span>월 렌탈·리스료 합계 <b class="num">${won(sum)}</b> (VAT 포함 여부는 입력값 기준)</span></div>` : ''}
+// =====================================================================
+// 계약 관리 — 장비 렌탈·리스와 차량 렌트·리스를 만료일 순으로
+// =====================================================================
+function contractRows() {
+  return memo('contracts', [S.assets, S.fin, S.ga, S.config], () => [
+    ...activeAssets().filter(a => a.ownership === 'rental' || a.ownership === 'lease').map(a => ({ id: a.id, t: 'asset', name: titleOf(a), own: OWN[a.ownership], vendor: (a.rental || {}).vendor || '', start: (a.rental || {}).start || '', end: (a.rental || {}).end || '', fee: Number((S.fin[a.id] || {}).rentalFee) || 0, place: a.location || '', site: siteOf(a) })),
+    ...gaLive('vehicles').filter(c => !c.inactive && (c.ownership === 'rent' || c.ownership === 'lease')).map(c => ({ id: c.id, t: 'car', name: c.name + (c.plate ? ' ' + c.plate : ''), own: CAR_OWN[c.ownership], vendor: c.vendor || '', start: '', end: c.contractEnd || '', fee: Number(c.monthlyFee) || 0, place: '', site: c.site || '' })),
+  ].sort((a, b) => byKo(a.end || '9999', b.end || '9999') || byKo(a.name, b.name)));
+}
+function ContractsView() {
+  if (!S.loaded.assets || !gaReady('vehicles')) return html`<${Loading} />`;
+  const every = contractRows(), site = pickSite(every, x => x.site), all = every.filter(x => inSite(x.site, site));
+  const f = S.ui.conF || '', list = f ? all.filter(x => x.t === f) : all;
+  const P = pager('contracts:' + site + '|' + f, list.length);
+  const sum = list.reduce((s, x) => s + x.fee, 0);
+  const n = t => all.filter(x => x.t === t).length;
+  return html`
+    <div class="page-h"><h1>계약 관리<span class="sub">장비 렌탈·리스와 차량 렌트·리스, 만료일이 가까운 순서</span></h1>
+      ${S.canEdit ? html`<div class="row"><button type="button" class="btn pri" onClick=${() => openAssetForm('', { preset: { ownership: 'rental', category: '사무기기' } })}><${Ic} n="plus" />장비 계약</button><button type="button" class="btn" onClick=${() => openCarForm(null, { ownership: 'rent' })}><${Ic} n="plus" />차량 계약</button></div>` : ''}</div>
+    <${SiteBar} xs=${every} of=${x => x.site} />
+    <${Seg} value=${f} onChange=${v => setUi0('conF', v)} items=${[{ v: '', l: '전체', n: all.length }, { v: 'asset', l: '장비', n: n('asset') }, { v: 'car', l: '차량', n: n('car') }]} />
+    ${S.canEdit && sum ? html`<div class="banner acc mt12"><span>월 렌탈·리스료 합계 <b class="num">${won(sum)}</b> (VAT 포함 여부는 입력값 기준)</span></div>` : ''}
+    ${!list.length ? html`<div class="card mt12"><${Empty} title="등록된 계약이 없습니다">비품이나 차량을 등록할 때 소유 형태를 렌탈·렌트·리스로 고르면 여기에 모입니다.</${Empty}></div>` : html`
     <div class="mt12"><${Pager} p=${P} /></div>
-    <div class="lst">${P.slice(list).map(a => { const r = a.rental || {}; const d = daysUntil(r.end); return html`<div key=${a.id} class="lc" role="button" tabindex="0" onClick=${() => go('asset', a.id)}>
-      <div class="grow"><div class="lc-top"><div class="tt">${titleOf(a)}</div><span class=${'pill ' + (d == null ? 't-mute' : d < 0 ? 't-bad' : d <= 30 ? 't-warn' : d <= cfg().rentalAlertDays ? 't-info' : 't-ok')}>${r.end ? dday(d) : '종료일 없음'}</span></div>
-        <div class="ts">${OWN[a.ownership]} · ${r.vendor || '업체 미입력'} · ${[r.start, r.end].filter(Boolean).join(' ~ ') || '기간 미입력'}${a.location ? ' · ' + a.location : ''}</div>
-        ${S.canEdit && (S.fin[a.id] || {}).rentalFee ? html`<div class="ts num">월 ${won(S.fin[a.id].rentalFee)}</div>` : ''}</div></div>`; })}</div><${Pager} p=${P} bottom=${true} />`;
+    <div class="lst">${P.slice(list).map(x => { const d = daysUntil(x.end); return html`<button type="button" key=${x.t + x.id} class="lc" onClick=${() => x.t === 'car' ? openCarForm(x.id) : go('asset', x.id)}>
+      <span class="grow"><span class="lc-top"><span class="tt">${x.name}</span><span class=${'pill ' + (d == null ? 't-mute' : d < 0 ? 't-bad' : d <= 30 ? 't-warn' : d <= cfg().rentalAlertDays ? 't-info' : 't-ok')}>${x.end ? dday(d) : '종료일 없음'}</span></span>
+        <span class="ts">${[x.t === 'car' ? '차량' : '장비', x.own, x.vendor || '업체 미입력', x.start ? x.start + ' ~ ' + x.end : x.end ? x.end + ' 만료' : '', x.place].filter(Boolean).join(' · ')}</span>
+        ${S.canEdit && x.fee ? html`<span class="ts num">월 ${won(x.fee)}</span>` : ''}</span></button>`; })}</div><${Pager} p=${P} bottom=${true} />`}`;
+}
+
+// =====================================================================
+// 처리할 일 — 총무·인사·비품 할 일을 기한이 급한 순서로
+// =====================================================================
+function dueLong(ymd) { return (ymd.slice(0, 4) === todayStr().slice(0, 4) ? '' : ymd.slice(0, 4) + '년 ') + Number(ymd.slice(5, 7)) + '월 ' + Number(ymd.slice(8, 10)) + '일(' + wdOf(ymd) + ')까지'; }
+function openBuyForm(id, preset) {
+  const cur = id ? S.ga.buys[id] : null;
+  return openGaForm({
+    title: cur ? '비품 구매 · ' + cur.what : '비품 구매 적기',
+    fields: [
+      { k: 'what', l: '구매할 비품', req: true, type: 'list', list: () => uniq([...Object.values(S.supplies).filter(x => !x.deleted).map(x => x.name), ...gaLive('buys').map(x => x.what)]).sort(byKo) },
+      { k: 'due', l: '구매 기한', type: 'date', req: true, hint: o => o.due ? dueLong(o.due) + ' · ' + dday(daysUntil(o.due)) : '구매를 끝낼 날짜' },
+      { k: 'qty', l: '수량', ph: '예: 5박스' },
+      { k: 'who', l: '담당자', type: 'list', list: gaNames },
+      { k: 'memo', l: '메모', type: 'area', ph: '구매처, 규격 등' },
+      { k: 'done', l: '진행', type: 'check', text: '구매 완료', show: () => !!cur, full: true },
+    ],
+    init: cur || Object.assign({ what: '', due: '', qty: '', who: myName(), memo: '', done: false, sid: '' }, preset || {}),
+    onSave: async o => {
+      o.what = o.what.trim();
+      if (!o.what) { toast('구매할 비품을 적어 주세요.', 'bad'); return false; }
+      if (!o.done) o.doneAt = ''; else if (!o.doneAt) o.doneAt = todayStr();
+      await gaSave('buys', id || newId(), Object.assign({}, cur || {}, o), !cur ? '등록 · ' + o.due + '까지' : !!cur.done !== !!o.done ? (o.done ? '구매 완료' : '완료 취소') : cur.due !== o.due ? '기한: ' + cur.due + ' → ' + o.due : '수정');
+      toast(cur ? '저장했습니다.' : dueLong(o.due) + ' 할 일로 적었습니다.');
+    },
+    onDelete: cur ? () => gaRemove('buys', id) : null,
+  });
+}
+async function finishBuy(id) {
+  const b = S.ga.buys[id];
+  if (!b) return;
+  try { await gaSave('buys', id, Object.assign({}, b, { done: true, doneAt: todayStr() }), '구매 완료'); toast(b.what + ' 구매를 완료했습니다.'); }
+  catch (e) { toast(errText(e), 'bad'); }
+}
+function TodoView() {
+  const [old, setOld] = useState(false);
+  if (!S.loaded.assets || !gaReady('buys')) return html`<${Loading} />`;
+  const all = computeAlerts(), f = S.ui.todoF || '', list = alertFilter(all, f);
+  const n = k => alertFilter(all, k).length;
+  const G = [['기한 지남', 'bad', []], ['7일 안', 'warn', []], ['30일 안', '', []], ['그 이후', '', []], ['기한 없음', '', []]];
+  for (const x of list) { const d = x.due ? daysUntil(x.due) : null; G[d == null ? 4 : d < 0 ? 0 : d <= 7 ? 1 : d <= 30 ? 2 : 3][2].push(x); }
+  G.forEach(g => g[2].sort((a, b) => byKo(a.due, b.due)));
+  const now = all.filter(x => x.tone !== 'info').length;
+  const done = gaLive('buys').filter(b => b.done).sort((a, b) => byKo(b.doneAt || '', a.doneAt || ''));
+  return html`
+    <div class="page-h"><h1>처리할 일<span class="sub">지금 처리할 일 ${now}건 · 다가오는 일 ${all.length - now}건</span></h1>
+      ${S.canEdit ? html`<div class="row"><button type="button" class="btn pri" onClick=${() => openBuyForm()}><${Ic} n="plus" />비품 구매 적기</button></div>` : ''}</div>
+    <${Seg} value=${f} onChange=${v => setUi0('todoF', v)} items=${[{ v: '', l: '전체', n: all.length }, { v: 'ga', l: '총무', n: n('ga') }, { v: 'hr', l: '인사', n: n('hr') }, { v: 'asset', l: '비품', n: n('asset') }]} />
+    ${!list.length ? html`<div class="card mt16"><${Empty} title="처리할 일이 없습니다">업무 일정, 인사 업무, 계약 만료, 장비 반납, 비품 구매가 기한에 맞춰 여기에 모입니다.</${Empty}></div>` : ''}
+    ${G.filter(g => g[2].length).map(([label, tone, xs]) => html`<section key=${label}>
+      <div class="sec-h"><h2 style=${tone ? 'color:var(--' + tone + ')' : ''}>${label}</h2><span class="small muted">${xs.length}건</span></div>
+      <div class="lst">${xs.map((x, i) => html`<div key=${x.kind + (x.ref || x.id || '') + x.title + x.due + i} class="lc" style="align-items:center;cursor:default">
+        <button type="button" class="grow linkbtn" style="display:flex;flex-direction:row;align-items:center;gap:12px;text-align:left;color:inherit;min-width:0" onClick=${() => openAlert(x)}>
+          <span class=${'pill nodot t-' + (x.tone || 'info')} style="flex-shrink:0">${ALERT_LABEL[x.kind] || '알림'}</span>
+          <span class="grow" style="min-width:0"><span class="tt" style="display:block">${x.title}</span>${x.sub ? html`<span class="ts" style="display:block">${x.sub}</span>` : ''}${x.due ? html`<span class="ts num" style="display:block">${dueLong(x.due)}</span>` : ''}</span>
+          ${x.due ? html`<b class="num" style=${'white-space:nowrap;color:var(--' + (x.tone === 'bad' ? 'bad' : x.tone === 'warn' ? 'warn' : 'muted') + ')'}>${dday(daysUntil(x.due))}</b>` : ''}</button>
+        ${x.kind === 'buy' && S.canEdit ? html`<button type="button" class="btn sm" onClick=${() => finishBuy(x.ref)}>완료</button>` : ''}
+      </div>`)}</div></section>`)}
+    ${done.length && (!f || f === 'asset') ? html`<div class="mt16"><button type="button" class="linkbtn small" onClick=${() => setOld(!old)}>완료한 비품 구매 ${done.length}건 ${old ? '접기' : '보기'}</button>
+      ${old ? html`<div class="lst mt8">${done.slice(0, 30).map(b => html`<button type="button" key=${b.id} class="lc" onClick=${() => openBuyForm(b.id)}><span class="grow"><span class="tt">${b.what}</span><span class="ts">${[b.qty, b.who, (b.doneAt || '') + ' 완료'].filter(Boolean).join(' · ')}</span></span></button>`)}</div>` : ''}</div>` : ''}`;
 }
 
 // =====================================================================
@@ -9222,12 +9288,13 @@ function SuppliesView() {
         <button type="button" class="btn" onClick=${() => exportSuppliesXlsx().catch(e => toast(errText(e), 'bad'))}><${Ic} n="download" /><span class="hide-m">엑셀</span></button></div></div>
     <div class="search" style="margin-bottom:12px"><${Ic} n="search" /><input class="in" type="search" value=${q} onInput=${e => setQ(e.target.value)} placeholder="품목 찾기" aria-label="소모품 찾기" />${q ? html`<button type="button" class="icon-btn clear" onClick=${() => setQ('')} aria-label="검색어 지우기"><${Ic} n="x" s="14" /></button>` : ''}</div>
     ${!list.length ? html`<div class="card"><${Empty} title=${q ? '찾는 품목이 없습니다' : '등록된 소모품이 없습니다'}>${S.canEdit && !q ? '‘품목 추가’로 HDMI 선, C타입 충전기 같은 물품을 적어 두면 수량을 바로 늘리고 줄일 수 있습니다.' : ''}</${Empty}></div>` :
-      html`<${Pager} p=${PG} /><div class="lst">${PG.slice(list).map(s => { const isLow = Number(s.min) > 0 && Number(s.qty) <= Number(s.min); return html`<div key=${s.id} class=${'sup' + (isLow ? ' low' : '')}>
+      html`<${Pager} p=${PG} /><div class="lst">${PG.slice(list).map(s => { const isLow = Number(s.min) > 0 && Number(s.qty) <= Number(s.min); const buy = gaLive('buys').find(b => !b.done && (b.sid === s.id || b.what === s.name)); return html`<div key=${s.id} class=${'sup' + (isLow ? ' low' : '')}>
         <div class="grow" role="button" tabindex="0" style="cursor:pointer" onClick=${() => openDialog(SupplyDlg, { id: s.id })}>
           <div class="tt">${s.name}${isLow ? html` <span class="tag t-bad">부족</span>` : ''}</div>
           <div class="ts">${[s.location, s.min ? '부족 기준 ' + s.min + (s.unit || '개') : '', s.memo].filter(Boolean).join(' · ')}</div>
           <div class="ts">${s.updatedAt ? fmtRel(s.updatedAt) + ' 변경' : ''}</div>
         </div>
+        ${buy ? html`<button type="button" class="btn sm" onClick=${() => openBuyForm(buy.id)}>구매 ${dLabel(buy.due)}까지</button>` : isLow && S.canEdit ? html`<button type="button" class="btn sm" onClick=${() => openBuyForm(null, { what: s.name, sid: s.id })}>비품 구매 적기</button>` : ''}
         <div class="sup-q">
           ${S.canEdit ? html`<button type="button" class="stepper" onClick=${() => stepSupply(s.id, -1)} disabled=${!(Number(s.qty) > 0)} aria-label=${s.name + ' 하나 줄이기'}>−</button>` : ''}
           <b key=${s.qty} class="sup-val">${Number(s.qty) || 0}</b><span class="small muted">${s.unit || '개'}</span>
@@ -9254,7 +9321,7 @@ function SupplyDlg({ id, close }) {
       <${Field} label="품목" req=${true} full=${true}><input class="in" value=${o.name} onInput=${e => up({ name: e.target.value })} disabled=${!S.canEdit} /></${Field}>
       <${Field} label="수량"><input class="in num" type="number" min="0" value=${o.qty} onInput=${e => up({ qty: e.target.value })} disabled=${!S.canEdit} /></${Field}>
       <${Field} label="단위"><input class="in" value=${o.unit} onInput=${e => up({ unit: e.target.value })} disabled=${!S.canEdit} /></${Field}>
-      <${Field} label="부족 기준" hint="이 수량 이하가 되면 홈에 알림"><input class="in num" type="number" min="0" value=${o.min} onInput=${e => up({ min: e.target.value })} disabled=${!S.canEdit} /></${Field}>
+      <${Field} label="부족 기준" hint="이 수량 이하가 되면 ‘부족’으로 표시"><input class="in num" type="number" min="0" value=${o.min} onInput=${e => up({ min: e.target.value })} disabled=${!S.canEdit} /></${Field}>
       <${Field} label="보관 위치"><input class="in" value=${o.location} onInput=${e => up({ location: e.target.value })} disabled=${!S.canEdit} /></${Field}>
       <${Field} label="메모" full=${true}><input class="in" value=${o.memo} onInput=${e => up({ memo: e.target.value })} disabled=${!S.canEdit} /></${Field}>
     </div>
@@ -9764,7 +9831,7 @@ function RestoreDlg({ close }) {
 //  · 접속 코드 없이 읽을 수 있는 건 assets/ 뿐이라 이 대장들은 모두 코드가 있어야 보입니다
 // =====================================================================
 // budgets·spends·idcards: 예산·사원증 화면은 뺐지만(2026-12-22) 예전 자료가 백업·복원에서 빠지지 않게 이름만 남김
-const GA_COLS = ['schedules', 'vehicles', 'vehicle_logs', 'idcards', 'seals', 'letters', 'budgets', 'spends', 'employees', 'onoffs', 'payrolls', 'leaves', 'reviews', 'trainings', 'hires', 'certs'];
+const GA_COLS = ['schedules', 'vehicles', 'vehicle_logs', 'idcards', 'seals', 'letters', 'budgets', 'spends', 'employees', 'onoffs', 'payrolls', 'leaves', 'reviews', 'trainings', 'hires', 'certs', 'buys'];
 S.ga = Object.fromEntries(GA_COLS.map(c => [c, {}]));
 S.gaCfg = {};
 S.ui.cal = { y: new Date().getFullYear(), m: new Date().getMonth() + 1 };
@@ -10053,7 +10120,7 @@ function schFields() {
     { k: 'repeat', l: '반복', type: 'sel', opts: [['plan', '해마다 되풀이'], ['once', '한 번만']] },
     { k: 'plan', l: '하는 날', type: 'plan', full: true, show: o => o.repeat !== 'once', hint: '나눠서 하면 날짜를 여러 개 넣고 ‘신고’, ‘납부’, ‘1차’처럼 이름을 붙이세요. 그 달에 없는 날짜는 말일로 봅니다.' },
     { k: 'date', l: '날짜', type: 'date', req: true, show: o => o.repeat === 'once' },
-    { k: 'remind', l: '미리 알림', type: 'sel', opts: [['3', '3일 전'], ['7', '7일 전'], ['14', '14일 전'], ['30', '30일 전']], hint: '홈 ‘할 일·알림’에 뜨는 시점' },
+    { k: 'remind', l: '미리 알림', type: 'sel', opts: [['3', '3일 전'], ['7', '7일 전'], ['14', '14일 전'], ['30', '30일 전']], hint: '‘처리할 일’에 뜨는 시점' },
     { k: 'note', l: '메모', type: 'area', ph: '기준, 담당, 참고 링크 등' },
     { k: 'off', l: '쓰지 않음', type: 'check', text: '잠시 끄기 (일정·알림에서 뺌)', full: true },
   ];
@@ -10274,11 +10341,11 @@ function carFields() {
     { k: 'inactive', l: '처분·반납', type: 'check', text: '더 이상 쓰지 않는 차량 (목록 뒤로, 알림 끔)', full: true },
   ];
 }
-function openCarForm(id) {
+function openCarForm(id, preset) {
   const cur = id ? S.ga.vehicles[id] : null;
   return openGaForm({
     title: cur ? cur.name : '차량 등록', fields: carFields(),
-    init: cur || { name: '', site: newSite(), plate: '', model: '', year: '', ownership: 'own', vendor: '', contractEnd: '', monthlyFee: '', insurer: '', insuranceEnd: '', inspectionEnd: '', manager: '', odoStart: '', oilEvery: '', memo: '', inactive: false },
+    init: cur || Object.assign({ name: '', site: newSite(), plate: '', model: '', year: '', ownership: 'own', vendor: '', contractEnd: '', monthlyFee: '', insurer: '', insuranceEnd: '', inspectionEnd: '', manager: '', odoStart: '', oilEvery: '', memo: '', inactive: false }, preset || {}),
     onSave: async o => { await gaSave('vehicles', id || newId(), Object.assign({}, cur || {}, o), cur ? '정보 수정' : '등록'); toast('차량을 저장했습니다.'); },
     onDelete: cur ? () => gaRemove('vehicles', id) : null,
     deleteText: cur ? '‘' + cur.name + '’을(를) 목록에서 지웁니다. 운행·정비 기록은 남습니다. 처분한 차량은 지우지 말고 ‘처분·반납’에 체크해 두는 편이 좋습니다.' : '',
@@ -10581,6 +10648,13 @@ function openLetterForm(id, dir) {
 // 총무 대장 알림을 미리 보여 주는 기간(일)
 const GA_AHEAD = 30;
 const GA_KINDS = ['sched', 'car', 'letter', 'seal', 'hr'];
+// 비품 구매 — 무엇을 언제까지 살지 직접 적은 것만 (소모품 부족은 소모품 화면에서만 표시)
+function buyAlerts() {
+  return gaLive('buys').filter(b => !b.done).map(b => {
+    const d = daysUntil(b.due);
+    return { kind: 'buy', route: 'todo', ref: b.id, tone: d != null && d < 0 ? 'bad' : d != null && d <= 7 ? 'warn' : 'info', title: '비품 구매 · ' + b.what, sub: [b.qty, b.who ? '담당 ' + b.who : '', b.memo].filter(Boolean).join(' · '), due: b.due || '', sortKey: b.due || '9999' };
+  });
+}
 function sealAlerts() {
   const out = [];
   for (const x of gaLive('seals')) {
@@ -10640,12 +10714,11 @@ async function exportLettersXlsx(y) {
 // 서버(Code.gs)와 함께 쓰는 계산 — 아침 메일 내용, 구글 시트 '비품 목록'
 //  · 이 부분은 build.py가 Code.gs 뒤쪽에 그대로 복사해 넣음 (화면 코드는 쓰지 않음)
 // =====================================================================
-const ALERT_LABEL = { todo: '할 일', loan: '반납', rental: '계약', warranty: '보증', supply: '소모품', sched: '일정', car: '차량', letter: '공문', seal: '인감', hr: '인사' };
+const ALERT_LABEL = { todo: '할 일', loan: '반납', rental: '계약', warranty: '보증', buy: '구매', sched: '일정', car: '차량', letter: '공문', seal: '인감', hr: '인사' };
 function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function alertLink(x, base) {
   if (!base) return '';
   if (x.route) return base + '#' + x.route;
-  if (x.kind === 'supply') return base + '#supplies';
   return x.id ? base + '#a-' + x.id : base;
 }
 function digestMail(alerts, o) {
@@ -10974,7 +11047,7 @@ function AutoCard() {
   return html`<div class="card"><div class="card-h"><h3>자동 작업 (구글 서버)</h3>${adm ? '' : html`<span class="tag t-mute">설정은 관리자만</span>`}</div><div class="card-b col" style="gap:14px">
     ${!tzOk ? html`<div class="banner warn"><span>서버 시간대가 ${st.tz}입니다. Apps Script [프로젝트 설정 → 시간대]를 ‘(GMT+09:00) 서울’로 바꿔야 날짜(D-day) 계산이 맞습니다.</span></div>` : ''}
     <div class="col" style="gap:8px">
-      <label class="chk"><input type="checkbox" checked=${f.mailOn} disabled=${!adm} onChange=${e => up({ mailOn: e.target.checked })} /><b>아침 메일 알림</b> <span class="small muted">홈 화면 ‘할 일·알림’과 같은 내용을 메일로</span></label>
+      <label class="chk"><input type="checkbox" checked=${f.mailOn} disabled=${!adm} onChange=${e => up({ mailOn: e.target.checked })} /><b>아침 메일 알림</b> <span class="small muted">‘처리할 일’과 같은 내용을 메일로</span></label>
       <div class="fgrid c3">
         <${Field} label="받는 주소" hint="여러 명은 쉼표로"><input class="in" type="email" multiple value=${f.to} disabled=${!adm} onInput=${e => up({ to: e.target.value })} /></${Field}>
         <${Field} label="보내는 시각" hint="구글 사정으로 ±15분"><select class="in" value=${f.hour} disabled=${!adm} onChange=${e => up({ hour: +e.target.value })}>${Array.from({ length: 24 }, (_, h) => html`<option value=${h}>${h}시</option>`)}</select></${Field}>
@@ -11221,8 +11294,8 @@ document.addEventListener('input', e => { if (e.target && e.target.matches && e.
 //    상세는 오른쪽에서 밀려 나옴, 선택 단추·왼쪽 메뉴 표시가 미끄러지듯 따라감, 막대는 자라나고 숫자는 올라감
 // =====================================================================
 const useLayoutEffect = preactHooks.useLayoutEffect || useEffect;
-const NAV_ICON = { home: 'home', dash: 'trend', items: 'box', staff: 'roster', people: 'users', onoff: 'door', ins: 'shield', pay: 'coin', leave: 'sunny', review: 'star', train: 'book', hire: 'plus', cert: 'paper', duty: 'users', stock: 'layers', audit: 'clip', supplies: 'plug', cal: 'cal', cars: 'car', seal: 'stamp', letters: 'mail', depr: 'sheet', check: 'alert', manage: 'gear' };
-const ROUTE_EN = { home: 'HOME', dash: 'ASSET STATUS', items: 'ASSETS', asset: 'ASSET', staff: 'HR · EMPLOYEES', people: 'EMPLOYEE ASSETS', onoff: 'HR · JOIN / LEAVE', ins: 'HR · INSURANCE', pay: 'HR · PAYROLL', leave: 'HR · LEAVE', review: 'HR · REVIEW', train: 'HR · TRAINING', hire: 'HR · HIRING', cert: 'HR · CERTIFICATES', duty: 'OWNERS', stock: 'STOCK · REPLACE', audit: 'AUDIT', supplies: 'SUPPLIES', cal: 'LEDGER · CALENDAR', cars: 'LEDGER · VEHICLES', seal: 'LEDGER · SEALS', letters: 'LEDGER · LETTERS', depr: 'DEPRECIATION', check: 'DATA CHECK', manage: 'SETTINGS' };
+const NAV_ICON = { home: 'home', todo: 'clock', contracts: 'refresh', dash: 'trend', items: 'box', staff: 'roster', people: 'users', onoff: 'door', ins: 'shield', pay: 'coin', leave: 'sunny', review: 'star', train: 'book', hire: 'plus', cert: 'paper', duty: 'users', stock: 'layers', audit: 'clip', supplies: 'plug', cal: 'cal', cars: 'car', seal: 'stamp', letters: 'mail', depr: 'sheet', check: 'alert', manage: 'gear' };
+const ROUTE_EN = { home: 'HOME', todo: 'TO DO', contracts: 'LEDGER · CONTRACTS', dash: 'ASSET STATUS', items: 'ASSETS', asset: 'ASSET', staff: 'HR · EMPLOYEES', people: 'EMPLOYEE ASSETS', onoff: 'HR · JOIN / LEAVE', ins: 'HR · INSURANCE', pay: 'HR · PAYROLL', leave: 'HR · LEAVE', review: 'HR · REVIEW', train: 'HR · TRAINING', hire: 'HR · HIRING', cert: 'HR · CERTIFICATES', duty: 'OWNERS', stock: 'STOCK · REPLACE', audit: 'AUDIT', supplies: 'SUPPLIES', cal: 'LEDGER · CALENDAR', cars: 'LEDGER · VEHICLES', seal: 'LEDGER · SEALS', letters: 'LEDGER · LETTERS', depr: 'DEPRECIATION', check: 'DATA CHECK', manage: 'SETTINGS' };
 const WD_KO = ['일', '월', '화', '수', '목', '금', '토'];
 const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 function wdOf(ymd) { const p = parseYmd(ymd); return p ? WD_KO[new Date(p.y, p.m - 1, p.d).getDay()] : ''; }
@@ -11301,8 +11374,8 @@ function usePop() {
 // ---------- 왼쪽 메뉴 ----------
 function navGroups(n) {
   return [
-    { k: 'top', label: '시작', items: [['home', '홈', n.alerts, true]] },
-    { k: 'ga', label: '총무', items: [['cal', '업무 일정', n.cal, true], ['cars', '차량 관리', n.cars], ['seal', '인감 날인'], ['letters', '공문 대장', n.letters, true]] },
+    { k: 'top', label: '시작', items: [['home', '홈'], ['todo', '처리할 일', n.alerts, true]] },
+    { k: 'ga', label: '총무', items: [['cal', '업무 일정', n.cal, true], ['cars', '차량 관리', n.cars], ['contracts', '계약 관리', n.contracts], ['seal', '인감 날인'], ['letters', '공문 대장', n.letters, true]] },
     { k: 'ppl', label: '인사', items: [['staff', '직원 명부', n.staff], ['onoff', '입사·퇴사', n.hr.onoff, true], ['ins', '4대보험', n.hr.ins, true], ['pay', '급여', n.hr.pay, true], ['leave', '연차'], ['review', '평가·보상', n.hr.review, true], ['train', '교육·검진', n.hr.train, true], ['hire', '채용', n.hr.hire, true], ['cert', '증명서 발급']] },
     { k: 'work', label: '비품', items: [['dash', '비품 현황'], ['items', '비품 목록', n.items], ['stock', '재고·교체', n.stock], ['people', '직원별 장비', n.people], n.supplies ? ['supplies', '소모품', n.supplies] : null, ['audit', '재물조사', n.audit, !!n.audit]].filter(Boolean) },
     { k: 'adm', label: '관리', items: [['duty', '업무 담당자'], ['manage', '관리·엑셀·백업'], ['check', '데이터 점검', n.check, true], S.canEdit ? ['depr', '감가상각'] : null].filter(Boolean) },
@@ -11430,15 +11503,15 @@ function TabBar() {
   const moreOn = ['duty', 'manage', 'check', 'depr'].includes(r);
   return html`<nav class="tabbar" aria-label="아래 메뉴">
     ${t('staff', 'users', '인사', ['staff', 'onoff', 'ins', 'pay', 'leave', 'review', 'train', 'hire', 'cert'])}
-    ${t('cal', 'cal', '총무', ['cal', 'cars', 'seal', 'letters'])}
-    ${t('home', 'home', '홈', ['home'], n.alerts, true)}
+    ${t('cal', 'cal', '총무', ['cal', 'cars', 'contracts', 'seal', 'letters'])}
+    ${t('home', 'home', '홈', ['home', 'todo'], n.alerts, true)}
     ${t('items', 'box', '비품', ['items', 'dash', 'stock', 'people', 'supplies', 'audit'])}
     <button type="button" class=${moreOn ? 'on' : ''} onClick=${() => openDialog(MoreSheet, {})}><${Ic} n="menu" />더보기${n.check ? html`<span class="dot">${n.check > 99 ? '99+' : n.check}</span>` : ''}</button>
   </nav>`;
 }
 
 // ---------- 오늘 ----------
-const ALERT_ICON = { todo: 'clock', loan: 'undo', rental: 'refresh', warranty: 'shield', supply: 'plug', sched: 'cal', car: 'car', letter: 'mail', seal: 'stamp', hr: 'users' };
+const ALERT_ICON = { todo: 'clock', loan: 'undo', rental: 'refresh', warranty: 'shield', buy: 'box', sched: 'cal', car: 'car', letter: 'mail', seal: 'stamp', hr: 'users' };
 function recentChanges() {
   return memo('recent', [S.assets], () => {
     const r = [];
@@ -11486,11 +11559,11 @@ function HomeView() {
     { l: '재고', v: st.stock, u: '대', s: '바로 지급 가능', run: () => goStock('stock') },
     { l: '교체 검토', v: st.replace, u: '대', s: '교체 주기 지남', tone: st.replace ? 'rust' : '', run: () => goStock('replace') },
     S.canEdit ? { l: '데이터 점검', v: issN, u: '건', s: '엑셀 확인 필요 항목', tone: issN ? 'rust' : '', run: () => go('check') }
-      : { l: '처리할 일', v: todoN, u: '건', s: '할 일·반납·만료', tone: todoN ? 'rust' : '', run: () => goStock('todo') },
+      : { l: '처리할 일', v: todoN, u: '건', s: '할 일·반납·만료', tone: todoN ? 'rust' : '', run: () => goTodo('asset') },
   ];
   const fixes = !S.canEdit ? [] : [
     ...computeIssues().filter(g => g.tone !== 'info').map(g => ({ n: g.ids.length, title: g.title, tone: g.tone === 'bad' ? 'bad' : 'rust', run: () => go('check') })),
-    st.rentalSoon ? { n: st.rentalSoon, title: '만료가 다가오는 렌탈·리스', tone: 'rust', run: () => goStock('rental') } : null,
+    st.rentalSoon ? { n: st.rentalSoon, title: '만료가 다가오는 렌탈·리스', tone: 'rust', run: () => go('contracts') } : null,
   ].filter(Boolean);
   const recent = recentChanges();
   const acts = S.canEdit ? [
@@ -11512,15 +11585,15 @@ function HomeView() {
       <div class="hcol">
         <section class="panel rise" style="--i:1">
           <${PanelH} title="확인할 일" meta=${alerts.length + '건'}>
-            <button type="button" class="lq" onClick=${() => goStock('todo')}>전체 보기<${Ic} n="arrowUR" s="11" /></button>
+            <button type="button" class="lq" onClick=${() => goTodo('asset')}>전체 보기<${Ic} n="arrowUR" s="11" /></button>
           </${PanelH}>
           ${sorted.length ? html`<div class="tasks">${sorted.slice(0, 8).map((x, i) => { const d = x.due ? daysUntil(x.due) : null; return html`<button type="button" key=${i} class=${'task ' + (x.tone || '')} onClick=${() => openAlert(x)}>
               <span class="tic"><${Ic} n=${ALERT_ICON[x.kind] || 'clock'} s="14" /></span>
               <span class="grow"><span class="tt1">${x.title}</span><span class="ts1">${ALERT_LABEL[x.kind] || '알림'}${x.sub ? ' · ' + x.sub : ''}</span></span>
               ${x.due ? html`<span class="tdue"><b>${dday(d)}</b><span>${dLabel(x.due)}</span></span>` : html`<span class="tdue"><span>기한 없음</span></span>`}
               <span class="tch"><${Ic} n="chevR" s="14" /></span></button>`; })}
-            ${sorted.length > 8 ? html`<button type="button" class="task more" onClick=${() => goStock('todo')}><span class="grow">그 밖에 ${sorted.length - 8}건 더 보기</span><span class="tch"><${Ic} n="chevR" s="14" /></span></button>` : ''}</div>`
-          : html`<div class="pad16"><${Empty} title="비품에서 처리할 일이 없습니다">비품에 적은 할 일, 반납 예정일, 렌탈·보증 만료, 소모품 부족이 여기에 모입니다.</${Empty}></div>`}
+            ${sorted.length > 8 ? html`<button type="button" class="task more" onClick=${() => goTodo('asset')}><span class="grow">그 밖에 ${sorted.length - 8}건 더 보기</span><span class="tch"><${Ic} n="chevR" s="14" /></span></button>` : ''}</div>`
+          : html`<div class="pad16"><${Empty} title="비품에서 처리할 일이 없습니다">비품에 적은 할 일, 반납 예정일, 렌탈·보증 만료, 비품 구매가 여기에 모입니다.</${Empty}></div>`}
         </section>
         <section class="panel rise" style="--i:2">
           <${PanelH} title="구분별 현황" meta=${st.units + '대'}>
@@ -12011,7 +12084,7 @@ function MoreSheet({ close }) {
   const A = (k, icon, label, run) => { const idx = mi++; return html`<button type="button" key=${k} style=${'--mi:' + idx} class="mt" onClick=${() => shut(k, run)}><i><${Ic} n=${icon} /></i><span>${label}</span></button>`; };
   return html`<${Dlg} title="전체 메뉴" onClose=${() => shut(null)} dismiss=${true} size="sheet more" out=${out}>
     <div class="msec"><h4 class="micro">총무</h4><div class="mgrid">
-      ${T('cal', '업무 일정', n.cal)}${T('cars', '차량 관리')}
+      ${T('todo', '처리할 일', n.alerts)}${T('cal', '업무 일정', n.cal)}${T('cars', '차량 관리')}${T('contracts', '계약 관리')}
       ${T('seal', '인감 날인')}${T('letters', '공문 대장', n.letters)}
     </div></div>
     <div class="msec"><h4 class="micro">인사</h4><div class="mgrid">
@@ -12036,7 +12109,7 @@ function hubAreas() {
   const n = navCounts();
   const auditOn = !!n.audit;
   return [
-    { t: '총무', items: [['cal', '업무 일정', n.cal, true], ['cars', '차량 관리', n.cars], ['seal', '인감 날인'], ['letters', '공문 대장', n.letters, true]] },
+    { t: '총무', items: [['cal', '업무 일정', n.cal, true], ['cars', '차량 관리', n.cars], ['contracts', '계약 관리', n.contracts], ['seal', '인감 날인'], ['letters', '공문 대장', n.letters, true]] },
     { t: '인사', items: [['staff', '직원 명부', n.staff], ['onoff', '입사·퇴사', n.hr.onoff, true], ['ins', '4대보험', n.hr.ins, true], ['pay', '급여', n.hr.pay, true], ['leave', '연차'], ['review', '평가·보상', n.hr.review, true], ['train', '교육·검진', n.hr.train, true], ['hire', '채용', n.hr.hire, true], ['cert', '증명서 발급']] },
     { t: '비품', items: [['dash', '비품 현황'], ['items', '비품 목록', n.items], ['stock', '재고·교체', n.stock], ['people', '직원별 장비', n.people], n.supplies ? ['supplies', '소모품', n.supplies] : null, ['audit', '재물조사', auditOn ? n.audit : '', auditOn]].filter(Boolean) },
     { t: '관리', items: [['duty', '업무 담당자'], ['manage', '관리·엑셀·백업'], ['check', '데이터 점검', n.check, true], S.canEdit ? ['depr', '감가상각'] : null].filter(Boolean) },
@@ -12053,7 +12126,7 @@ function HubView() {
     <header class="hub-top">
       <p>${d.getMonth() + 1}월 ${d.getDate()}일 ${WD_KO[d.getDay()]}요일</p>
       <div><h1>${all.length ? html`처리할 일 <em>${all.length}건</em>` : '처리할 일이 없습니다'}</h1>
-        ${all.length ? html`<button type="button" class="hub-all" onClick=${() => goStock('todo', '')}>모두 보기<${Ic} n="chevR" s="14" /></button>` : ''}</div>
+        <button type="button" class="hub-all" onClick=${() => goTodo('')}>모두 보기<${Ic} n="chevR" s="14" /></button></div>
     </header>
     ${top.length ? html`<div class="hub-todo">${top.map((x, i) => html`<button type="button" key=${i} class=${x.tone || ''} onClick=${() => openAlert(x)}>
       <small>${ALERT_LABEL[x.kind] || '알림'}</small><b>${x.title}${x.sub ? html`<i>${x.sub}</i>` : ''}</b>
@@ -12146,6 +12219,7 @@ const STAFF_ST = { on: { label: '재직', tone: 'info' }, leave: { label: '휴�
 const RRN_RE = /\d{6}\s*-?\s*[1-8]\d{6}(?!\d)/;
 function staffSort(a, b) { return siteRank(a.site) - siteRank(b.site) || deptRank(a.dept) - deptRank(b.dept) || byKo(a.dept || '', b.dept || '') || byKo(a.name, b.name); }
 function staffOf(name) { return gaLive('employees').filter(x => x.name === name); }
+function staffGone(name) { return !staffOf(name).length && Object.values((S.ga || {}).employees || {}).some(x => x.deleted && x.name === name); }
 function staffHeld(name) {
   const p = computePeople().find(x => x.name === name);
   return { items: p ? p.items.length : 0 };
@@ -12173,6 +12247,8 @@ function staffDiff(cur, o) {
 }
 function openStaffForm(id, preset) {
   const cur = id ? S.ga.employees[id] : null;
+  // 명부에서 지우면 그 사람의 장비도 함께 회수. 같은 이름이 또 있으면 누구 것인지 알 수 없어 그대로 둠
+  const mine = cur && staffOf(cur.name).length < 2 ? ((computePeople().find(x => x.name === cur.name) || {}).items || []).map(a => a.id) : [];
   return openGaForm({
     title: cur ? cur.name : '직원 등록', fields: staffFields(id),
     init: cur || Object.assign({ name: '', site: newSite(), dept: '', title: '', status: 'on', joinedAt: '', leftAt: '', contractEnd: '', probationEnd: '' }, preset || {}),
@@ -12188,8 +12264,19 @@ function openStaffForm(id, preset) {
       const h = o.status === 'left' ? heldText(staffHeld(o.name)) : '';
       toast(h ? '저장했습니다. 아직 회수하지 않은 ' + h + '가 있습니다.' : '저장했습니다.');
     },
-    onDelete: cur ? () => gaRemove('employees', id) : null,
-    deleteText: '명부에서 지웁니다. 퇴사한 직원은 지우지 말고 상태를 ‘퇴사’로 바꾸는 것이 좋습니다. (장비 기록은 그대로 남습니다)',
+    onDelete: cur ? async () => {
+      if (mine.length) {
+        const loc = cfg().locations.includes('창고') ? '창고' : undefined;
+        const r = await runBulk(mine, '장비 회수하는 중', aid => {
+          // 수리·분실·처분 예정은 상태를 두고 사용자만 비움
+          if (S.assets[aid].status !== 'inuse') return patchAsset(aid, { user: '', dept: '', userSince: '', dueDate: '' }, '회수', cur.name + ' 사용 해제 (명부에서 삭제)');
+          return returnAsset(aid, { location: loc, reason: '명부에서 삭제' });
+        });
+        if (r.failed) throw new Error('회수하지 못한 장비가 있어 명부에 남겨 두었습니다.');
+      }
+      await gaRemove('employees', id);
+    } : null,
+    deleteText: (mine.length ? '명부에서 지우고, 쓰던 장비 ' + mine.length + '개는 회수합니다.' : '명부에서 지웁니다.') + ' 퇴사한 직원은 지우지 말고 상태를 ‘퇴사’로 바꾸는 것이 좋습니다.',
   });
 }
 
@@ -13503,6 +13590,8 @@ function App() {
   switch (r.name) {
     case 'items': view = html`<${ItemsView} />`; break;
     case 'people': view = html`<${PeopleView} />`; break;
+    case 'todo': view = html`<${TodoView} />`; break;
+    case 'contracts': view = html`<${ContractsView} />`; break;
     case 'stock': view = html`<${StockView} />`; break;
     case 'audit': view = html`<${AuditView} />`; break;
     case 'supplies': view = html`<${SuppliesView} />`; break;
